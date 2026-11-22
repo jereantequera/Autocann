@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from autocann.config import (
     RELAY_NODE_LAST_POLL_KEY,
@@ -113,7 +113,7 @@ def read_poll(redis_client) -> Optional[Dict]:
 
 
 def record_poll(redis_client, ip, *, boot_reason=None, uptime_seconds=None,
-                rssi=None, wifi_reconnects=None) -> None:
+                rssi=None, wifi_reconnects=None) -> Tuple[Optional[Dict], Dict]:
     """
     Note that the relay node asked what to do, from where, and how it is.
 
@@ -121,26 +121,32 @@ def record_poll(redis_client, ip, *, boot_reason=None, uptime_seconds=None,
     know about a node that stopped three days ago is that it stopped three days
     ago. Never fatal either: the node's orders matter more than the bookkeeping,
     so a Redis that is refusing writes must not cost the tent its control.
+
+    Returns the poll that was there before and the one written, because the gap
+    between the two is the only place an outage's end can be seen exactly
+    (`relay_watch.py`).
     """
     now = _now()
     previous = read_poll(redis_client) or {}
     uptime = _bounded(uptime_seconds, 0, UPTIME_MAX_SECONDS)
     slug = boot_reason if boot_reason in BOOT_REASONS else None
+    payload = {
+        "at": now,
+        "ip": ip or None,
+        "boot_reason": slug,
+        "uptime_seconds": uptime,
+        "rssi": _bounded(rssi, *RSSI_RANGE),
+        "wifi_reconnects": _bounded(wifi_reconnects, 0, 10 ** 9),
+        "boots": _boots(previous, now, slug, uptime),
+    }
     try:
-        redis_client.set(RELAY_NODE_LAST_POLL_KEY, json.dumps({
-            "at": now,
-            "ip": ip or None,
-            "boot_reason": slug,
-            "uptime_seconds": uptime,
-            "rssi": _bounded(rssi, *RSSI_RANGE),
-            "wifi_reconnects": _bounded(wifi_reconnects, 0, 10 ** 9),
-            "boots": _boots(previous, now, slug, uptime),
-        }))
+        redis_client.set(RELAY_NODE_LAST_POLL_KEY, json.dumps(payload))
     except Exception:
         pass
+    return previous or None, payload
 
 
-def record_poll_from_request(redis_client, args, ip) -> None:
+def record_poll_from_request(redis_client, args, ip) -> Tuple[Optional[Dict], Dict]:
     """
     Record a poll, taking the node's own report off its query string.
 
@@ -149,7 +155,7 @@ def record_poll_from_request(redis_client, args, ip) -> None:
     step with the first, and not drifting is the whole reason this node only
     ever polls.
     """
-    record_poll(
+    return record_poll(
         redis_client,
         ip,
         boot_reason=args.get("boot"),

@@ -9,11 +9,13 @@ from typing import Dict, List
 
 from autocann.control.anomalies import find_anomalies
 from autocann.control.plausible import AND_VALID_ROW
+from autocann.control.relay_outages import add_to_report, outage_items
 from autocann.store.connection import _open
 from autocann.store.grow_stages import grow_vpd_band
 from autocann.store.grows import _NO_GROW, _resolve_grow_filter
 from autocann.store.history import get_period_summary
 from autocann.store.migrations import _parse_local_datetime
+from autocann.store.relay_outages import outage_events
 from autocann.store.schema import ensure_schema
 from autocann.store.vpd_score import _ALL_GROWS_IS_NOT_A_GROW, _grow_identity, _is_all_grows, get_vpd_score
 from autocann.time import ARGENTINA_TZ
@@ -231,6 +233,10 @@ def detect_anomalies(
         conn.close()
 
         report = find_anomalies(rows, end_timestamp, hours=hours, grow_started_at=grow_started_at)
+        # The relay node's outages, from their own rows rather than from the
+        # samples: the loop keeps saving while nobody switches the relays.
+        report = add_to_report(report, outage_items(
+            outage_events(start_timestamp), end_timestamp, since=start_timestamp))
         report["checked_period"] = {
             "hours": hours,
             "samples_checked": len(rows),

@@ -8,6 +8,9 @@ from datetime import datetime
 
 from flask import Blueprint, jsonify, request
 
+from autocann.control.relay_outages import EVENT_TYPE as OUTAGE_EVENT
+from autocann.control.relay_outages import HOW_BACK, duration_words, parse_back
+from autocann.control.relay_outages import LOST as OUTAGE_LOST
 from autocann.db import (
     get_active_grow,
     get_logbook,
@@ -54,6 +57,18 @@ def _local_datetime(timestamp: int) -> str:
     return datetime.fromtimestamp(timestamp, ARGENTINA_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _outage_words(value: str):
+    """The sentence and detail for a relay node outage row (control/relay_outages.py)."""
+    if value == OUTAGE_LOST:
+        return "El nodo de relés dejó de contestar", "Nadie conmuta los relés hasta que vuelva"
+    parsed = parse_back(value)
+    if parsed is None:
+        return f"Evento del nodo de relés: {value}", ""
+    how, seconds = parsed
+    return (f"Volvió el nodo de relés, después de {duration_words(seconds)} sin contacto",
+            HOW_BACK[how])
+
+
 def _logbook_entry(entry: dict, grow_name: str, stage_names: dict) -> dict:
     """
     One logbook row, as the dashboard shows it: a kind, a sentence and a detail.
@@ -78,6 +93,9 @@ def _logbook_entry(entry: dict, grow_name: str, stage_names: dict) -> dict:
             detail = "Tenía energía hacía rato y la humedad no se movía"
         elif event_type in CONTROL_MODE_TEXT:
             kind, text, detail = "sistema", CONTROL_MODE_TEXT[event_type], ""
+        elif event_type == OUTAGE_EVENT:
+            kind = "sistema"
+            text, detail = _outage_words(value)
         else:
             kind, text, detail = "sistema", f"Evento de control: {event_type} {value}", ""
     elif source == "irrigation":
