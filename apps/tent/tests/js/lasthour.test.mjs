@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    changeText, hourRows, hourSummary, inRangeText, renderHourHtml, sparklineSvg,
+    changeText, chartHtml, chartModel, hourRows, hourSummary, inRangeText, nearestPoint, pointText,
+    renderHourHtml,
 } from '../../autocann/web/static/js/lasthour.js';
 
 const T0 = 1_780_000_000;
@@ -70,14 +71,38 @@ test('a move within the sensor noise reads as steady', () => {
 
 test('a hole of more than two samples breaks the line', () => {
     const rows = [row(0, 24, 60, 1), row(5, 24, 60, 1), row(30, 25, 60, 1), row(35, 25, 60, 1)];
-    const svg = sparklineSvg(rows, 'temperature');
-    assert.equal(svg.match(/<polyline/g).length, 2);
+    const html = chartHtml(chartModel(rows, 'temperature'), 'temperature');
+    assert.equal(html.match(/<polyline/g).length, 2);
 });
 
-test('the band is drawn behind the line when there is one', () => {
-    const rows = [row(0, 24, 60, 1), row(5, 24, 60, 1.1)];
-    assert.match(sparklineSvg(rows, 'vpd', [0.8, 1.2]), /panel-hour__band/);
-    assert.doesNotMatch(sparklineSvg(rows, 'temperature'), /panel-hour__band/);
+test('the scale is rounded out to whole steps, so the axis has numbers worth reading', () => {
+    // 27,63 – 28,91 rounds out to 27,5 – 29,5: four half-degree steps, 28,5 in the middle.
+    const model = chartModel([row(0, 27.63, 72, 0.54), row(5, 28.91, 78, 0.75)], 'temperature');
+    assert.equal(model.lo, 27.5);
+    assert.equal(model.hi, 29.5);
+    const html = chartHtml(model, 'temperature');
+    assert.match(html, />29,5</);
+    assert.match(html, />28,5</);
+    assert.match(html, />27,5</);
+});
+
+test('the band widens the scale so it is always in view', () => {
+    const model = chartModel([row(0, 24, 74, 0.6), row(5, 24, 76, 0.7)], 'vpd', [0.8, 1.2]);
+    assert.ok(model.hi >= 1.2);
+    assert.ok(model.band.top < model.band.bottom);
+});
+
+test('time runs across the hour and ends at "ahora"', () => {
+    const model = chartModel([row(0, 24, 60, 1), row(30, 24, 60, 1), row(60, 24, 60, 1)], 'temperature');
+    assert.deepEqual(model.points.map(p => p.x), [0, 50, 100]);
+    assert.match(chartHtml(model, 'temperature'), /<span>ahora<\/span>/);
+});
+
+test('the pointer picks the closest sample, and the tooltip says when and how much', () => {
+    const model = chartModel([row(0, 24, 60, 1), row(30, 25.5, 60, 1), row(60, 24, 60, 1)], 'temperature');
+    const point = nearestPoint(model, 45);
+    assert.equal(point.v, 25.5);
+    assert.match(pointText(point, 'temperature'), /^\d\d:\d\d · 25,5\u00a0°C$/);
 });
 
 test('no samples is said in words, not drawn as an empty plot', () => {
@@ -90,5 +115,7 @@ test('the strip shows the three averages', () => {
     assert.match(html, />25,0<span/);
     assert.match(html, />61<span/);
     assert.match(html, />1,10<span/);
-    assert.match(html, /24,0 – 26,0<span class="panel-hour__sep"> · <\/span><span class="panel-hour__change">subió 2,0\u00a0°C/);
+    assert.match(html, /mín 24,0<\/span> · <span class="panel-hour__nowrap">máx 26,0/);
+    assert.match(html, /subió 2,0\u00a0°C/);
+    assert.match(html, /objetivo 55 – 65\u00a0%/);
 });

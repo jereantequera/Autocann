@@ -14,6 +14,11 @@ un solo punto, y el gráfico de 1 h estaba en Estadísticas.
   dibuja el gráfico VPD (la recibe por evento, no la pide de nuevo).
 - Un hueco de más de dos muestras corta la curva en vez de unirla con una recta.
 - En celular quedan las tres columnas, más chicas, para verlo de una.
+- **Las curvas tienen ejes.** Sin ellos eran "una línea volando": ahora cada una
+  tiene escala a la derecha (tres valores redondos), la hora abajo (de hace una
+  hora a "ahora"), un punto en la lectura actual, la franja explicada
+  ("objetivo 58 – 71 %") y, al pasar el mouse o tocar, la hora y el valor de
+  esa muestra.
 
 ## Tres días sin sensores, guardados como tres días de 24,6 °C
 

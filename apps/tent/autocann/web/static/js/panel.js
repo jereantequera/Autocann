@@ -11,7 +11,7 @@
 import { apiGet } from './api.js';
 import { latestHealth } from './health.js';
 import { fetchLogbook, wireLogbook } from './logbook.js';
-import { fetchLastHour, setLastHourBand, setLastHourCurrent } from './lasthour.js';
+import { fetchLastHour, setLastHourBand, setLastHourCurrent, wireLastHour } from './lasthour.js';
 import { config } from './state.js';
 import { panelStatus } from './status.js';
 import { setVpdCurrent, setVpdTrail, wireVpdChart } from './vpdchart.js';
@@ -182,6 +182,7 @@ function wirePanel() {
     document.addEventListener('health:updated', renderStatus);
 
     wireVpdChart();
+    wireLastHour();
     wireTabs();
     wireLogbook();
     selectTab('ahora');
