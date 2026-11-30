@@ -304,6 +304,8 @@ function fetchVpdBand() {
         if (!data || data.error) return;
         view.band = data;
         renderVpdChart();
+        // Última hora judges the hour against the same band: handed over, not fetched again.
+        document.dispatchEvent(new CustomEvent('vpd-band:updated', { detail: data }));
     });
 }
 

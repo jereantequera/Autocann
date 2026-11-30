@@ -4809,6 +4809,126 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
     }
 }
 
+/* ---------- Última hora ---------- */
+
+.panel-hour {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+}
+
+.panel-hour__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+}
+
+.panel-hour__title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--fg);
+}
+
+.panel-hour__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-6);
+}
+
+.panel-hour__metric {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.panel-hour__avg {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    line-height: 1.2;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--fg);
+}
+
+.panel-hour__avg .ac-readout__unit {
+    font-size: 13px;
+}
+
+.panel-hour__spark {
+    display: block;
+    width: 100%;
+    height: 48px;
+}
+
+.panel-hour__band {
+    fill: var(--state-ok);
+    fill-opacity: 0.13;
+}
+
+.panel-hour__line {
+    fill: none;
+    stroke: var(--fg-secondary);
+    stroke-width: 1.5;
+    /* The SVG is stretched to its box: the stroke must not stretch with it. */
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+}
+
+.panel-hour__spark--temp .panel-hour__line {
+    stroke: var(--data-temp);
+}
+
+.panel-hour__spark--humidity .panel-hour__line {
+    stroke: var(--data-water);
+}
+
+/* Three columns on a phone too, just tighter: the point is to see the hour
+   at a glance, not to scroll through it. */
+@media (max-width: 560px) {
+    .panel-hour {
+        padding: var(--space-3);
+    }
+
+    .panel-hour__grid {
+        gap: var(--space-3);
+    }
+
+    .panel-hour__avg {
+        font-size: 18px;
+    }
+
+    .panel-hour__avg .ac-readout__unit {
+        font-size: 11px;
+    }
+
+    .panel-hour__spark {
+        height: 36px;
+    }
+
+    .panel-hour .ac-readout__sub,
+    .panel-hour .ac-readout__label {
+        font-size: 12px;
+    }
+    /* The move gets its own line; the separator only made sense beside the range. */
+    .panel-hour__sep {
+        display: none;
+    }
+
+    .panel-hour__change {
+        display: block;
+    }
+}
+
 /* ---------- VPD chart ---------- */
 
 .panel-vpd {
