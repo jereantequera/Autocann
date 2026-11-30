@@ -218,9 +218,14 @@ con cómo se capturaron y las trampas que tiene medirlos.
    destraba cortando la energía vuelve siempre como `poweron`, y así volvió el
    2026-11-21. Los escalones del firmware (#131) no la levantan porque viven
    dentro del chip, y el chip no estaba en condiciones de reiniciarse solo.
-4. **Un tercer DHT22 al lado del primario**, a la sombra y al nivel del canopy,
+4. **El "+" de cada DHT22 a un GPIO** (25 para `a`, 26 para `b`) y `powerPin` en
+   `firmware/sensor_node`. Del 2026-11-26 al 29 los dos se trabaron tres días y
+   volvieron a la primera al desenchufar el nodo. Con el "+" en el 3V3, ningún
+   firmware les puede cortar la energía. Antes conviene ver si les entra
+   humedad: se colgaron después de cuatro días con HR máxima de 82–87 %.
+5. **Un tercer DHT22 al lado del primario**, a la sombra y al nivel del canopy,
    que es lo único que devuelve la detección de deriva. Ver abajo.
-5. **Un sensor de corriente en el cable del humidificador** (ACS712 o SCT-013).
+6. **Un sensor de corriente en el cable del humidificador** (ACS712 o SCT-013).
    Es lo único que permite saber si el equipo está realmente humidificando: el
    relé sólo dice que hay energía, y sin luz indicadora no hay nada más barato
    que mirar. Con eso, un pulso perdido se detecta y se puede reintentar sin

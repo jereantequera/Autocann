@@ -14,7 +14,6 @@ deltas can jump by hours and must never gate control decisions.
 from __future__ import annotations
 
 import argparse
-import json
 import signal
 from dataclasses import replace
 from datetime import datetime
@@ -38,7 +37,7 @@ from autocann.control.humidity import (
     decide,
 )
 from autocann.control.quiet import blocked_actions, windows_from_dict
-from autocann.control.sampling import QUALITY_DEGRADED, QUALITY_FAILSAFE, QUALITY_OK, SampleAccumulator
+from autocann.control.sampling import QUALITY_FAILSAFE, SampleAccumulator
 from autocann.control.vpd_math import LEAF_TEMP_OFFSET_C, STAGES
 from autocann.db import ensure_schema, get_active_grow, get_setting
 from autocann.hardware.dht import DHT_READ_ATTEMPTS, DHT_RETRY_DELAY_SECONDS
@@ -53,12 +52,12 @@ from autocann.runtime.loop import (
     SETTINGS_CHECK_INTERVAL_SECONDS,
     STAGE_CHECK_INTERVAL_SECONDS,
     flush_history,
+    record_reading,
     run_monitor_cycle,
     run_test_mode_cycle,
 )
 from autocann.runtime.mode import parse_mode_mirror, read_control_mode, restore_pause_mirror
 from autocann.runtime.outputs import Relays, read_manual_overrides
-from autocann.runtime.redis import _set_redis
 from autocann.runtime.setpoint import resolve_setpoint
 from autocann.runtime.stage_band import StageBand
 from autocann.time import ARGENTINA_TZ
@@ -193,7 +192,8 @@ def main(stage_override: Optional[str] = None, use_esp32_indoor: bool = True) ->
                         last_db_save = loop_started
 
                     if control_mode == MODE_MONITOR:
-                        run_monitor_cycle(relays, sensors, accumulator, loop_started)
+                        run_monitor_cycle(relays, sensors, accumulator, loop_started,
+                                          stale_after=config.stale_after_seconds)
                         last_db_save = flush_history(accumulator, last_db_save, loop_started)
                     else:
                         run_test_mode_cycle(relays, sensors, config,
@@ -337,16 +337,9 @@ def main(stage_override: Optional[str] = None, use_esp32_indoor: bool = True) ->
                                               humidifier_on=relays.is_on("humidity_up"), now=loop_started)
                 sensors_data["manual_overrides"] = overrides
 
-                _set_redis("sensors", json.dumps(sensors_data))
-                sensors.publish_status(indoor_ok=True)
-
-                # A reading the median filter carried through from older
-                # samples is real data, but not fresh data; mark it so the
-                # history can be filtered on it later.
-                quality = QUALITY_OK if sensors.reading_age_seconds <= LOOP_INTERVAL_SECONDS * 3 \
-                    else QUALITY_DEGRADED
-                accumulator.push(sensors_data, quality=quality,
-                                 control_action=decision.action)
+                record_reading(sensors, accumulator, sensors_data,
+                               stale_after=config.stale_after_seconds,
+                               control_action=decision.action)
 
                 last_db_save = flush_history(accumulator, last_db_save, loop_started)
 

@@ -1,5 +1,34 @@
 # Changelog
 
+## Tres días sin sensores, guardados como tres días de 24,6 °C
+
+Del 2026-11-26 a las 16:35 al 2026-11-29 a las 20:58 los dos DHT22 del nodo de
+sensores estuvieron trabados. El nodo siguió conectado y mandando su log, y los
+sensores volvieron a leer a la primera cuando alguien lo desenchufó: no estaban
+rotos, estaban colgados.
+
+El lazo hizo bien lo que importa: vio la edad de la lectura, pasó a
+`stale_data` y dejó todo apagado. Lo que hizo mal fue el registro. El filtro de
+mediana ignora las lecturas vacías y siguió contestando 24,6 °C y 69,4 %, y eso
+se guardó cada cinco minutos como `degraded` y se publicó como lectura actual.
+Fueron 924 filas que nadie midió y un histórico sin un solo hueco, así que el
+detector no tenía nada que reportar. El log del nodo ayudaba al engaño: su
+latido repetía la última lectura buena sin decir de cuándo era.
+
+- **Una lectura vieja no se guarda.** Pasados `stale_after_seconds` (120 s, la
+  misma edad a la que el controlador deja de confiar), el intervalo cuenta como
+  failsafe y no escribe fila (`runtime/loop.record_reading`, también en
+  monitoreo). La clave `sensors` sigue saliendo, porque `/api/health` la lee como
+  latido del lazo, pero sin los números de la lectura.
+- **Un hueco más largo que la ventana se sigue viendo.** El detector suma la
+  fila de antes de las 24 h, así que al volver la lectura sale el `data_gap` de
+  los tres días en vez de nada.
+- **El firmware del nodo (2026.11.29) intenta destrabar el sensor.** A las diez
+  fallas seguidas, y después cada media hora, reinicializa la línea. Si el "+"
+  del sensor va a un GPIO (`powerPin`), le corta la energía, que es lo único que
+  lo destraba. El latido dice "sin lectura hace N min (última …)". **Sin
+  compilar**: en la Pi no se pudo instalar `arduino-cli`.
+
 ## Las caídas del nodo de relés quedan anotadas, y la campanita se entera sola
 
 El 2026-11-21 a las 00:17:38 el nodo de relés dejó de consultar, **en el mismo

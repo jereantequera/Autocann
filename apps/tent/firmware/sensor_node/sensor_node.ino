@@ -24,6 +24,16 @@
  * datos queda en reposo a 5 V, y los GPIO del ESP32 no son tolerantes a 5 V.
  * Verificar con el tester: entre "+" y "out" tiene que haber unos 10 k.
  *
+ * OPCIONAL, Y RECOMENDADO: el "+" de cada sensor a un GPIO en vez del 3V3
+ * (powerPin en SENSORS; 25 para 'a', 26 para 'b'). Un DHT22 consume ~1,5 mA,
+ * que un GPIO da de sobra, y asi el nodo le puede cortar la energia.
+ *
+ * Es lo unico que destraba un DHT22 trabado. Del 2026-11-26 al 2026-11-29 los
+ * dos estuvieron tres dias sin leer, con el nodo sano y conectado, y volvieron
+ * a la primera cuando alguien desenchufo el nodo: no estaban rotos, estaban
+ * colgados. Con el "+" en el 3V3 ningun firmware los puede reiniciar, porque
+ * reiniciar el ESP32 no apaga el 3V3.
+ *
  * GPIO 32 y 33 no son pines de strapping y no tienen glitch de arranque.
  * Evitar 0, 2, 5, 12, 15 (strapping), 1 y 3 (consola USB), 6-11 (flash) y
  * 34-39 (solo entrada).
@@ -48,7 +58,7 @@
 
 // Se muestra en el panel de Sistema. Subilo cuando cambies este archivo: es la
 // unica forma de saber, mirando la web, si el nodo tiene grabado lo ultimo.
-#define FW_VERSION "2026.10.12"
+#define FW_VERSION "2026.11.29"
 
 // Con que nombre se identifica este nodo ante la Raspberry. Mismas reglas que
 // un sensor_id: minusculas, digitos, '_' y '-', hasta 16 caracteres.
@@ -65,11 +75,15 @@
 struct SensorSpec {
   const char *id;
   uint8_t pin;
+  int8_t powerPin;   // el GPIO que alimenta su "+", o -1 si va al 3V3
 };
 
+// Con -1 el nodo no puede cortarle la energia a ese sensor: cuando se traba,
+// solo prueba reinicializar la linea de datos. Al pasar el "+" a un GPIO,
+// poner aca el numero (25 y 26 estan libres en esta placa).
 static SensorSpec SENSORS[] = {
-  { "a", 32 },   // primario: el que decide
-  { "b", 33 },   // observador: se lee y se muestra, no cruza con nadie
+  { "a", 32, -1 },   // primario: el que decide
+  { "b", 33, -1 },   // observador: se lee y se muestra, no cruza con nadie
 };
 static const size_t SENSOR_COUNT = sizeof(SENSORS) / sizeof(SENSORS[0]);
 
@@ -94,6 +108,18 @@ static const unsigned long REPORT_INTERVAL_MS = 30000;
 // cuando todo anda bien. Cada 5 minutos: el log guarda 300 lineas, asi que un
 // dia entero de latidos sigue entrando junto con los eventos.
 static const unsigned long HEARTBEAT_MS = 300000;
+
+// Fallas seguidas a partir de las cuales un sensor se da por trabado y se lo
+// intenta destrabar: diez son unos dos minutos, mucho mas que la falla suelta
+// normal de un DHT22. Despues se reintenta cada RECOVER_EVERY_FAILS (~30 min),
+// para no tener el sensor apagado mas tiempo que prendido.
+static const uint32_t STUCK_AFTER_FAILS = 10;
+static const uint32_t RECOVER_EVERY_FAILS = 150;
+
+// Cuanto queda sin energia y cuanto tarda en estar listo al volver: el DHT22
+// pide ~1 s despues de alimentarlo antes de la primera lectura.
+static const unsigned long DHT_POWER_OFF_MS = 2000;
+static const unsigned long DHT_POWER_ON_MS = 1500;
 
 // --------------------------------------------------------------------------
 // Log propio
@@ -182,6 +208,8 @@ struct SensorStats {
   float lastTemperature;
   float lastHumidity;
   bool hasReading;
+  unsigned long lastOkMs;  // millis() de la ultima lectura buena
+  uint32_t recoveries;     // veces que se lo intento destrabar
 };
 
 static DHT *dhts[SENSOR_COUNT];
@@ -334,6 +362,7 @@ static void sendReport() {
     body += ",\"reads_ok\":" + String(stats[i].readsOk);
     body += ",\"reads_failed\":" + String(stats[i].readsFailed);
     body += ",\"consecutive_failed\":" + String(stats[i].consecutiveFailed);
+    body += ",\"recoveries\":" + String(stats[i].recoveries);
     body += ",\"posts_ok\":" + String(stats[i].postsOk);
     body += ",\"posts_failed\":" + String(stats[i].postsFailed);
     body += ",\"last_status\":" + String(stats[i].lastStatus);
@@ -382,10 +411,47 @@ static void sendReport() {
 
 // --------------------------------------------------------------------------
 
+/*
+ * Intenta destrabar un sensor que dejo de leer.
+ *
+ * Con powerPin le corta la energia, y la linea de datos tambien va a 0 V
+ * mientras tanto: si quedara en alto, el pull-up del breakout lo alimentaria
+ * por ahi y el corte no serviria de nada. Sin powerPin solo se reinicializa la
+ * linea, que destraba un bus colgado pero no un sensor colgado.
+ */
+static void recoverSensor(size_t i) {
+  SensorStats &s = stats[i];
+  s.recoveries++;
+  int8_t power = SENSORS[i].powerPin;
+  if (power >= 0) {
+    pinMode(SENSORS[i].pin, OUTPUT);
+    digitalWrite(SENSORS[i].pin, LOW);
+    digitalWrite(power, LOW);
+    delay(DHT_POWER_OFF_MS);
+    digitalWrite(power, HIGH);
+    delay(DHT_POWER_ON_MS);
+  }
+  dhts[i]->begin();
+  nodeLogf("error", "sensor %s (GPIO %u): %lu fallas seguidas, %s (intento %lu)",
+           SENSORS[i].id, SENSORS[i].pin, (unsigned long)s.consecutiveFailed,
+           power >= 0 ? "le corto la energia" : "reinicio la linea (sin powerPin no le puedo cortar la energia)",
+           (unsigned long)s.recoveries);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(100);
   Serial.println("\nAutocann - nodo de sensores " FW_VERSION);
+
+  bool powered = false;
+  for (size_t i = 0; i < SENSOR_COUNT; i++) {
+    if (SENSORS[i].powerPin >= 0) {
+      pinMode(SENSORS[i].powerPin, OUTPUT);
+      digitalWrite(SENSORS[i].powerPin, HIGH);
+      powered = true;
+    }
+  }
+  if (powered) delay(DHT_POWER_ON_MS);
 
   for (size_t i = 0; i < SENSOR_COUNT; i++) {
     dhts[i] = new DHT(SENSORS[i].pin, DHT22);
@@ -427,6 +493,11 @@ void loop() {
         nodeLogf("error", "sensor %s (GPIO %u): 3 lecturas fallidas seguidas",
                  SENSORS[i].id, SENSORS[i].pin);
       }
+      if (s.consecutiveFailed == STUCK_AFTER_FAILS ||
+          (s.consecutiveFailed > STUCK_AFTER_FAILS &&
+           (s.consecutiveFailed - STUCK_AFTER_FAILS) % RECOVER_EVERY_FAILS == 0)) {
+        recoverSensor(i);
+      }
     } else {
       if (s.consecutiveFailed >= 3) {
         nodeLogf("info", "sensor %s: volvio a leer despues de %lu fallas",
@@ -437,6 +508,7 @@ void loop() {
       s.lastTemperature = temperature;
       s.lastHumidity = humidity;
       s.hasReading = true;
+      s.lastOkMs = millis();
       Serial.printf("sensor %s: %.1f C, %.1f %%\n", SENSORS[i].id, temperature, humidity);
       postReading(i, temperature, humidity);
     }
@@ -452,10 +524,18 @@ void loop() {
     for (size_t i = 0; i < SENSOR_COUNT; i++) {
       if (i) beat += " · ";
       beat += String(SENSORS[i].id) + ": ";
-      beat += stats[i].hasReading
-              ? String(stats[i].lastTemperature, 1) + " C " +
-                String(stats[i].lastHumidity, 1) + " %"
-              : String("sin lectura");
+      // La ultima lectura buena se muestra como tal: del 26 al 29/11 este latido
+      // repitio "a: 24.6 C 69.4 %" durante tres dias con el sensor sin leer.
+      const SensorStats &s = stats[i];
+      String last = String(s.lastTemperature, 1) + " C " + String(s.lastHumidity, 1) + " %";
+      if (!s.hasReading) {
+        beat += "sin lectura";
+      } else if (s.consecutiveFailed > 0) {
+        beat += "sin lectura hace " + String((millis() - s.lastOkMs) / 60000) +
+                " min (ultima " + last + ")";
+      } else {
+        beat += last;
+      }
     }
     nodeLogf("info", "%s (senal %d dBm)", beat.c_str(), WiFi.RSSI());
   }

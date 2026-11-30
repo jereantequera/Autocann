@@ -230,6 +230,20 @@ def detect_anomalies(
             grow_started_at = _parse_local_datetime(start_row[0]) if start_row else None
         query += " ORDER BY timestamp ASC"
         rows = [dict(row) for row in cursor.execute(query, params).fetchall()]
+        checked = len(rows)
+        if rows:
+            # The row right before the window, so a hole that started before it
+            # and ended inside it is still a hole. Without it, the three days
+            # without readings of 2026-11-26 came back with no `data_gap` at
+            # all: its first row was outside the window, and so was the gap.
+            before = cursor.execute(
+                "SELECT timestamp, datetime, temperature, humidity FROM sensor_data "
+                "WHERE timestamp < ?" + (" AND grow_id = ?" if grow_id is not None else "")
+                + " ORDER BY timestamp DESC LIMIT 1",
+                [start_timestamp] + ([grow_id] if grow_id is not None else []),
+            ).fetchone()
+            if before is not None:
+                rows.insert(0, dict(before))
         conn.close()
 
         report = find_anomalies(rows, end_timestamp, hours=hours, grow_started_at=grow_started_at)
@@ -239,7 +253,7 @@ def detect_anomalies(
             outage_events(start_timestamp), end_timestamp, since=start_timestamp))
         report["checked_period"] = {
             "hours": hours,
-            "samples_checked": len(rows),
+            "samples_checked": checked,
             "start": datetime.fromtimestamp(start_timestamp, ARGENTINA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
             "end": datetime.fromtimestamp(end_timestamp, ARGENTINA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         }

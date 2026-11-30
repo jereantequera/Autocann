@@ -11,6 +11,7 @@ from autocann.config import (
     MODE_MONITOR,
     ControlTuning,
 )
+from autocann.control.humidity import DEFAULT_CONFIG
 from autocann.control.sampling import QUALITY_DEGRADED, QUALITY_FAILSAFE, QUALITY_OK, SampleAccumulator
 from autocann.db import store_sensor_sample
 from autocann.hardware.sensors import Sensors
@@ -36,7 +37,8 @@ SENSOR_REINIT_INTERVAL_SECONDS = 30.0
 
 
 def run_monitor_cycle(relays: "Relays", sensors: "Sensors",
-                      accumulator: SampleAccumulator, now: float) -> None:
+                      accumulator: SampleAccumulator, now: float, *,
+                      stale_after: float = DEFAULT_CONFIG.stale_after_seconds) -> None:
     """
     One cycle with the controller switched off and the history still running.
 
@@ -76,9 +78,8 @@ def run_monitor_cycle(relays: "Relays", sensors: "Sensors",
             "manual_overrides": {},
         }
     )
-    _set_redis("sensors", json.dumps(payload))
-
     if reading is None:
+        _set_redis("sensors", json.dumps(payload))
         # Counts towards the interval's quality even though it carries no
         # numbers, exactly as the controlled path does: a stretch where half
         # the reads failed must not be stored as if it were clean.
@@ -86,9 +87,51 @@ def run_monitor_cycle(relays: "Relays", sensors: "Sensors",
         sensors.publish_status(indoor_ok=False, indoor_error="Sin lectura válida (monitoreo)")
         return
 
-    quality = QUALITY_OK if sensors.reading_age_seconds <= LOOP_INTERVAL_SECONDS * 3 \
-        else QUALITY_DEGRADED
-    accumulator.push(payload, quality=quality)
+    record_reading(sensors, accumulator, payload, stale_after=stale_after)
+
+
+#: The fields of a published cycle that describe the reading, and so go blank
+#: when the reading is too old to be one. The outdoor ones are not here: they
+#: come from their own reader, with their own age.
+READING_FIELDS = ("temperature", "humidity", "vpd", "temperature_raw", "humidity_raw",
+                  "leaf_temperature", "leaf_vpd")
+
+
+def record_reading(sensors: "Sensors", accumulator: SampleAccumulator, payload: dict, *,
+                   stale_after: float, control_action=None) -> None:
+    """
+    Publish this cycle and put its reading in the history, unless it is too old
+    to be a reading.
+
+    The median filter ignores failed reads and keeps answering with the median
+    of the last good ones, which is right for a read that fails now and then
+    and wrong for a sensor that stopped. From 2026-11-26 16:35 to 2026-11-29
+    20:58 both DHT22s on the sensor node were stuck, and the loop wrote
+    24.6 °C and 69.4 % every five minutes for three days: 924 rows nobody
+    measured, marked only `degraded`, and a history with no hole in it for the
+    anomaly detector to find. The decision was right all along — it reads the
+    age and went to `stale_data` — but the record did not ask.
+
+    So past `stale_after`, the same age at which the controller stops trusting
+    the reading, the cycle is published without the numbers (the payload is
+    still the loop's heartbeat: `/api/health` reads it) and counted as a
+    failsafe interval, which stores no row. The hole is then a hole, and
+    `stale_data` says so.
+    """
+    age = sensors.reading_age_seconds
+    if age > stale_after:
+        payload = {**payload, **{field: None for field in READING_FIELDS}}
+        _set_redis("sensors", json.dumps(payload))
+        accumulator.push(None, quality=QUALITY_FAILSAFE, control_action=control_action)
+        sensors.publish_status(indoor_ok=False,
+                               indoor_error=f"Sin lectura nueva hace {int(age)} s")
+        return
+
+    _set_redis("sensors", json.dumps(payload))
+    # A reading the median filter carried through from older samples is real
+    # data, but not fresh data; mark it so the history can be filtered on it.
+    quality = QUALITY_OK if age <= LOOP_INTERVAL_SECONDS * 3 else QUALITY_DEGRADED
+    accumulator.push(payload, quality=quality, control_action=control_action)
     sensors.publish_status(indoor_ok=True)
 
 
