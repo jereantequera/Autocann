@@ -51,6 +51,9 @@ Este repo arrancó como un conjunto de scripts y con el tiempo fue creciendo. Pa
   (huecos, saltos). Un ítem por tipo con su cuenta y su rango, mensajes que
   terminan en qué hacer, y los umbrales con su justificación. La tabla de
   decisiones está en `USAGE.md` ("Alertas: qué dice cada una y quién la dice").
+- `relay_outages.py`: las caídas del nodo de relés leídas de sus filas en
+  `control_events` (`lost`, `back:<cómo>:<segundos>`): cómo volvió el nodo, las
+  palabras, y las dos alertas que levantan (`relay_node_down`, `relay_node_gap`).
 - `plausible.py`: qué puede medir un sensor de carpa. Una lectura imposible no
   es una alerta sino una lectura fallida: la rechazan el endpoint y el lazo, y
   las estadísticas saltean las filas viejas que la tengan (`VALID_ROW_SQL`).
@@ -75,6 +78,11 @@ Este repo arrancó como un conjunto de scripts y con el tiempo fue creciendo. Pa
 - `diagnostics/`: "¿anda la instalación?" en una sola respuesta
   (`/api/health`), más el log que los nodos postean. Existe porque el panel
   contestaba esa pregunta desde tres fuentes que podían contradecirse.
+- `background.py`: el único hilo de fondo del backend, para lo que tiene que
+  pasar aunque nadie mire: el vigía del nodo de relés
+  (`diagnostics/relay_watch.py`, que anota cuándo se calla y cuándo vuelve) y el
+  registro de alertas una vez por minuto. Lo arranca `cli/backend.py`; una app de
+  test corre sin él.
 - `alert_owners.py`: un dueño por hecho. Saca de las anomalías lo que la salud
   ya dice (sensor primario caído, lazo caído, pausa, sin cultivo), para que
   cada cosa la diga un solo cartel.

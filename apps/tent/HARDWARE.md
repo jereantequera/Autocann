@@ -187,9 +187,11 @@ con cómo se capturaron y las trampas que tiene medirlos.
 |---|---|---|
 | El lazo deja de publicar | el endpoint responde todo apagado pasados 30 s | ✅ |
 | El nodo no alcanza a la Pi | watchdog local, desenergiza a los 60 s | ✅ matando el backend con un relé encendido |
-| El nodo no vuelve solo | `ESP.restart()` a los 5 min sin ningún contacto | ⚠️ grabado el 2026-11-11; sin estrenar |
-| El nodo se cuelga | watchdog de tarea del chip a los 90 s | ⚠️ grabado y **armado** el 2026-11-11 (lo dice el banner); sin estrenar |
+| El nodo no vuelve solo | `ESP.restart()` a los 5 min sin ningún contacto | ❌ no lo levantó el 2026-11-21: 4 h 37 min sin un solo reinicio, hubo que cortarle la energía |
+| El nodo se cuelga | watchdog de tarea del chip a los 90 s | ❌ armado desde el 2026-11-11, y no lo levantó el 2026-11-21 |
 | El nodo deja de consultar y nadie se entera | la Pi anota cada consulta y el panel lo dice | ✅ en vivo el 2026-11-11; es lo que faltó el 2026-11-10 |
+| Se cae de noche y nadie mira el panel | la caída queda en `control_events` y la campanita la registra sola | ⚠️ en tests; es lo que faltó el 2026-11-21 |
+| El arco al abrir el extractor cuelga el nodo | snubber RC + MOV en el extractor | ❌ **sin instalar**; lo tumbó el 2026-11-10 y el 2026-11-21 |
 | El nodo se reinicia en bucle | la Pi cuenta sus arranques y avisa | ✅ disparó de verdad el 2026-11-11, con tres arranques del flasheo |
 | Respuesta incompleta | el nodo la descarta entera | ✅ en tests |
 | Nodo reseteado o sin alimentación | pines en alta impedancia + cargas en NO | ✅ |
@@ -201,19 +203,29 @@ con cómo se capturaron y las trampas que tiene medirlos.
 ### Lo que falta
 
 1. **El humidistato mecánico**, que es el único que sobrevive a todo lo demás.
-2. **Separar la alimentación del ESP32 de la de la placa de relés.** La otra
-   fila con ❌. El 2026-11-10 el nodo se fue de la red quince horas y no hay
-   forma de saber si fue brownout, porque hasta ese día no contaba nada de sí
-   mismo; ahora manda el motivo del arranque en cada consulta, así que la
-   próxima vez la respuesta va a estar en Sistema. Si dice `brownout`, el
-   arreglo es éste y no el firmware: un ESP32 en transmisión pide picos de
-   ~250 mA y comparte la fuente con las bobinas.
-3. **Snubber RC más MOV en cada carga inductiva**, montados en la carga. El
-   ventilador de extracción sigue siendo carga inductiva aunque no sea un
-   compresor.
-4. **Un tercer DHT22 al lado del primario**, a la sombra y al nivel del canopy,
+2. **Snubber RC más MOV en el extractor, en los bornes del motor**, y después
+   en cada carga inductiva. Es lo que tumba al nodo de relés. Las dos caídas
+   largas empezaron en el segundo exacto en que se abrió el contacto del
+   extractor (`humidity_down off`): el 2026-11-10 a las 18:14:15 (quince horas)
+   y el 2026-11-21 a las 00:17:38 (4 h 37 min). De los 40 apagados entre el 16
+   y el 22/11, 39 fueron limpios y uno lo tumbó. Con el extractor andando el
+   enlace no empeora (0,05 % de consultas demoradas contra 0,06 % apagado): es
+   el arco al abrir, no el motor. 100 Ω 0.5 W en serie con 0.1 µF X2 275 VAC en
+   paralelo con el motor, más un MOV de 275 VAC.
+3. **Separar la alimentación del ESP32 de la de la placa de relés.** La otra
+   fila con ❌, y el camino por el que el transitorio le llega al ESP32. El
+   motivo de arranque no alcanza para confirmarlo: una caída que sólo se
+   destraba cortando la energía vuelve siempre como `poweron`, y así volvió el
+   2026-11-21. Los escalones del firmware (#131) no la levantan porque viven
+   dentro del chip, y el chip no estaba en condiciones de reiniciarse solo.
+4. **El "+" de cada DHT22 a un GPIO** (25 para `a`, 26 para `b`) y `powerPin` en
+   `firmware/sensor_node`. Del 2026-11-26 al 29 los dos se trabaron tres días y
+   volvieron a la primera al desenchufar el nodo. Con el "+" en el 3V3, ningún
+   firmware les puede cortar la energía. Antes conviene ver si les entra
+   humedad: se colgaron después de cuatro días con HR máxima de 82–87 %.
+5. **Un tercer DHT22 al lado del primario**, a la sombra y al nivel del canopy,
    que es lo único que devuelve la detección de deriva. Ver abajo.
-5. **Un sensor de corriente en el cable del humidificador** (ACS712 o SCT-013).
+6. **Un sensor de corriente en el cable del humidificador** (ACS712 o SCT-013).
    Es lo único que permite saber si el equipo está realmente humidificando: el
    relé sólo dice que hay energía, y sin luz indicadora no hay nada más barato
    que mirar. Con eso, un pulso perdido se detecta y se puede reintentar sin

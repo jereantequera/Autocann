@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from autocann.config import (
     DESIRED_OUTPUTS_KEY,
@@ -206,7 +206,13 @@ def get_desired_outputs():
     # node that is listening, and the panel has to be able to tell that apart
     # from a node that is not there. The two failures want different hands —
     # one restarts a service, the other walks to the tent.
-    record_poll_from_request(get_redis(), request.args, request.remote_addr)
+    previous, polled = record_poll_from_request(get_redis(), request.args, request.remote_addr)
+    # This poll may be the one that ends an outage, and only here are both of
+    # its ends in hand. The watch exists when the backend runs its background
+    # thread (cli/backend.py), so a test app writes no outage rows by accident.
+    watch = current_app.extensions.get("relay_watch")
+    if watch is not None:
+        watch.on_poll(previous, polled)
 
     def failsafe(reason):
         # No press in failsafe: everything is off, so the humidifier has no

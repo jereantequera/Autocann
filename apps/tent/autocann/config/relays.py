@@ -121,6 +121,17 @@ RELAY_NODE_LAST_POLL_KEY = "relay_node_last_poll"
 #: `/api/health` answered "Todo en orden" for fifteen hours.
 RELAY_NODE_MAX_AGE_SECONDS = 30
 
+#: A silence longer than this is an outage: it is written down as one and
+#: raised in the bell (`web/diagnostics/relay_watch.py`).
+#:
+#: Longer than the age above on purpose. That one is the live state, and a WiFi
+#: hiccup of half a minute is worth seeing while it happens and not worth a
+#: row in the history: on 2026-11-18 the link stalled for up to 52 s and came
+#: back by itself, five times in five minutes. Sixty seconds is the firmware's
+#: WATCHDOG_MS, the point at which a node that is still alive opens every relay:
+#: past it the tent is not holding its last orders any more, it is off.
+RELAY_NODE_OUTAGE_SECONDS = 60
+
 
 def relay_mode_from_env() -> str:
     mode = (os.getenv("AUTOCANN_RELAY_MODE") or RELAY_MODE_GPIO).strip().lower()

@@ -543,6 +543,8 @@ línea del panel y el badge de sensores muestran el **estado**, no son alertas.
 | `no_data` | Se fusiona con la salud: se saca cuando la salud lo explica | crítica | ventana `hours` (24 h) | "No hay datos guardados en las últimas 24 h. Mirá Sistema: ahí dice si se cortó el sensor o el lazo." | Cartel rojo si el lazo está caído o el primario no postea; aviso de pausa / sin cultivo; si no, queda en la caja |
 | `stale_data` | Igual que `no_data` | crítica (advertencia si los sensores postean) | `MAX_GAP_SECONDS` = 15 min: tres escrituras perdidas | "Último dato guardado hace N min. Mirá Sistema…"; con sensores vivos: "…pero los sensores están posteando: el que no está guardando es el lazo de control. Revisá el servicio en la Raspberry (make status)." | Igual que `no_data` |
 | `data_gap` | Se queda, agrupado | advertencia | `MAX_GAP_SECONDS` = 15 min; una fila descartada deja 10 min y no cuenta | "2 huecos sin datos entre 03:10 y 09:40 (el más largo, 47 min). Si no pausaste el sistema, mirá el log del nodo en Sistema…" | Caja de anomalías |
+| `relay_node_down` | Se queda. La línea del panel y Sistema dicen el **estado**; la caja y la campanita guardan la **caída**, con hora de inicio | crítica | `RELAY_NODE_OUTAGE_SECONDS` = 60 s: el `WATCHDOG_MS` del firmware, cuando un nodo vivo abre todos los relés. Medio minuto de WiFi trabado no cuenta | "El nodo de relés no contesta desde las 00:17 (hace 4 h 37 min): nadie conmuta los relés. Ya pasaron los 5 minutos en los que se reinicia solo: hay que cortarle la energía y volver a enchufarlo." (antes de los 6 min: "…A los 5 minutos sin contacto se reinicia solo; si no vuelve, cortale la energía…") | Caja de anomalías + campanita |
+| `relay_node_gap` | Se queda, agrupado | advertencia | Igual que `relay_node_down` | "El nodo de relés estuvo 4 h 37 min sin contacto, entre 00:17 y 04:54. Volvió con un arranque en frío: le cortaron la energía o volvió la luz. Mirá en la bitácora qué se conmutó justo antes de que se fuera." El cierre cambia según cómo volvió (solo, por watchdog, sin reiniciarse) | Caja de anomalías + campanita |
 | `temperature_spike` | Se queda, agrupado; subir y volver en seguida cuenta como una vez; no cuenta saltos hacia/desde una fila vieja imposible | advertencia | `TEMPERATURE_SPIKE_C` = 10 °C entre filas a ≤ `SPIKE_WINDOW_SECONDS` = 10 min: prender las luces mueve 3-6 °C en media hora | "Cambio brusco de temperatura: 2 veces entre 14:05 y 14:20 (hasta 13.1 °C en 5 min). Si nadie abrió la carpa ni tocó las luces, fijate que el sensor no esté suelto o pegado a la lámpara." | Caja de anomalías |
 | `humidity_spike` | Igual | advertencia | `HUMIDITY_SPIKE_PERCENT` = 30 %: abrir la carpa mueve ~15 % | "Cambio brusco de humedad: … Si nadie regó ni abrió la carpa, fijate que el sensor no esté mojado o suelto." | Caja de anomalías |
 | `invalid_temperature` / `invalid_humidity` | **Se elimina**: la lectura se descarta en la fuente y las estadísticas saltean filas viejas | — | `TEMPERATURE_MIN_C`/`MAX_C` = -10 / 60 °C, `HUMIDITY_MIN/MAX_PERCENT` = 0 / 100 % (`plausible.py`): fuera de eso es una lectura fallida del DHT22 | — (si sigue pasando, el sensor deja de postear y lo dice el cartel rojo; el 400 queda en el log del nodo) | Nadie |
@@ -553,11 +555,22 @@ línea del panel y el badge de sensores muestran el **estado**, no son alertas.
 Con el cartel rojo arriba, las anomalías que dicen lo mismo (`no_data`,
 `stale_data`) no suman al "+N advertencias"; los huecos y los saltos sí.
 
+Las caídas del nodo de relés salen de sus propias filas en `control_events`
+(`relay_node`: `lost` con la hora del último contacto, y `back:<cómo>:<segundos>`
+en la primera consulta después), que también se leen en la bitácora. `<cómo>` es
+el motivo de arranque si el nodo se reinició en el medio, `same` si no se
+reinició (el corte fue del WiFi o de la Pi) y `unreported` con firmware anterior
+al 2026-11-11.
+
 #### Visto y Posponer
 
 Cada alerta de la caja tiene **Visto** y **Posponer 1 h**, y lo que elegís se
 guarda en el backend (tabla `notifications`, `/api/alerts`): marcarla en el
 celular la saca también de la compu.
+
+El backend registra las alertas solo, una vez por minuto, aunque nadie tenga el
+panel abierto (`web/background.py`): una alerta queda anotada desde que pasó, no
+desde que alguien la vio.
 
 - **Visto** la esconde mientras dure lo que la causó. Si pasa algo nuevo del
   mismo tipo (un segundo hueco a la noche), vuelve a aparecer; si se resuelve

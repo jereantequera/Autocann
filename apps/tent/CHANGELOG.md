@@ -1,5 +1,77 @@
 # Changelog
 
+## Tres días sin sensores, guardados como tres días de 24,6 °C
+
+Del 2026-11-26 a las 16:35 al 2026-11-29 a las 20:58 los dos DHT22 del nodo de
+sensores estuvieron trabados. El nodo siguió conectado y mandando su log, y los
+sensores volvieron a leer a la primera cuando alguien lo desenchufó: no estaban
+rotos, estaban colgados.
+
+El lazo hizo bien lo que importa: vio la edad de la lectura, pasó a
+`stale_data` y dejó todo apagado. Lo que hizo mal fue el registro. El filtro de
+mediana ignora las lecturas vacías y siguió contestando 24,6 °C y 69,4 %, y eso
+se guardó cada cinco minutos como `degraded` y se publicó como lectura actual.
+Fueron 924 filas que nadie midió y un histórico sin un solo hueco, así que el
+detector no tenía nada que reportar. El log del nodo ayudaba al engaño: su
+latido repetía la última lectura buena sin decir de cuándo era.
+
+- **Una lectura vieja no se guarda.** Pasados `stale_after_seconds` (120 s, la
+  misma edad a la que el controlador deja de confiar), el intervalo cuenta como
+  failsafe y no escribe fila (`runtime/loop.record_reading`, también en
+  monitoreo). La clave `sensors` sigue saliendo, porque `/api/health` la lee como
+  latido del lazo, pero sin los números de la lectura.
+- **Un hueco más largo que la ventana se sigue viendo.** El detector suma la
+  fila de antes de las 24 h, así que al volver la lectura sale el `data_gap` de
+  los tres días en vez de nada.
+- **El firmware del nodo (2026.11.29) intenta destrabar el sensor.** A las diez
+  fallas seguidas, y después cada media hora, reinicializa la línea. Si el "+"
+  del sensor va a un GPIO (`powerPin`), le corta la energía, que es lo único que
+  lo destraba. El latido dice "sin lectura hace N min (última …)". **Sin
+  compilar**: en la Pi no se pudo instalar `arduino-cli`.
+
+## Las caídas del nodo de relés quedan anotadas, y la campanita se entera sola
+
+El 2026-11-21 a las 00:17:38 el nodo de relés dejó de consultar, **en el mismo
+segundo en que el lazo apagó el extractor**, y volvió a las 04:54:54 porque
+alguien le cortó la energía. Fue la segunda vez: la caída del 2026-11-10 también
+empezó en un `humidity_down off`, a las 18:14:15. Y fue con el firmware de #131
+grabado: en 4 h 37 min no hubo ni un reinicio solo, ni por el `ESP.restart()` de
+los cinco minutos ni por el watchdog de tarea. Lo que dejó al nodo así es
+eléctrico (el arco al abrir una carga inductiva sin snubber), y se arregla en
+la carpa: HARDWARE.md, "Lo que falta".
+
+Lo que esto arregla es lo otro que pasó esa noche: **nada quedó anotado.** El
+panel dijo "Nadie conmuta los relés" desde las 00:18, a una página que nadie
+tenía abierta. La campanita no se enteró, porque las alertas sólo se calculaban
+cuando alguien cargaba el panel, y `notifications` no tiene ni una fila de esas
+horas. Para reconstruir la noche hubo que leer 227.000 consultas del log de
+acceso del backend.
+
+- **Cada caída queda en `control_events`**, bajo `relay_node`: `lost` con la
+  hora del último contacto y `back:<cómo>:<segundos>` en la primera consulta
+  después. `<cómo>` es lo que esa noche no se pudo saber de un vistazo: el
+  motivo de arranque si el nodo se reinició en el medio (lo dice el uptime, no
+  el motivo, que era `poweron` antes y después del corte), `same` si no se
+  reinició y el corte fue del WiFi o de la Pi, `unreported` con firmware viejo.
+  Una caída es un silencio de más de 60 s (`RELAY_NODE_OUTAGE_SECONDS`): el
+  `WATCHDOG_MS` del firmware, cuando un nodo vivo abre todos los relés. El hipo
+  de 52 s del 2026-11-18 no cuenta.
+- **La campanita la registra cuando pasa.** El backend tiene un hilo de fondo
+  (`web/background.py`) que cada 5 s mira si el nodo se calló y cada minuto
+  registra las alertas igual que `GET /api/alerts`, aunque nadie tenga el panel
+  abierto. Dos alertas nuevas: `relay_node_down` (crítica, mientras dura, con
+  qué hacer según cuánto lleva) y `relay_node_gap` (advertencia, las que ya
+  terminaron, con cuánto duraron y cómo volvió el nodo).
+- **La bitácora lo cuenta con palabras**: "El nodo de relés dejó de contestar"
+  y "Volvió el nodo de relés, después de 4 h 37 min sin contacto", justo al
+  lado del `Se apagó el deshumidificador` del mismo segundo.
+
+El fin de una caída lo ve la consulta que la termina, que es el único lugar con
+las dos consultas en la mano; el principio lo ve el hilo, porque una caída es
+justamente la ausencia de consultas. Las dos puntas escriben bajo un mismo lock,
+y nada de esto es fatal: si la base rechaza la fila, el nodo recibe sus órdenes
+igual y el próximo vistazo del hilo cierra la caída que quedó abierta.
+
 ## El nodo de relés se levanta solo, y cuenta por qué se cayó
 
 Lo de abajo hace visible el apagón; esto es para que no haga falta mirarlo.

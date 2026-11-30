@@ -35,22 +35,36 @@ def _items(report):
     return out
 
 
+def record_alerts(now: int):
+    """
+    The active grow's alerts, computed and recorded: `(report, items)`, with
+    `items` None when the report could not be made.
+
+    Recording used to happen only on read, when the dashboard asked. That made
+    an alert exist only if somebody was looking, and on 2026-11-21 nobody was:
+    the relay node was gone for 4 h 37 min and `notifications` never heard of
+    it. So the backend's background thread calls this too, once a minute
+    (`web/background.py`). Both callers compute the same report the same way,
+    so they agree on what is open and neither resolves what the other opened.
+    """
+    report = current_anomalies(hours=24)
+    if not isinstance(report, dict) or report.get("error"):
+        return report, None
+    grow = get_active_grow()
+    scope = grow["id"] if grow else "none"
+    return report, sync_alerts(_items(report), scope, now)
+
+
 @bp.route("/api/alerts", methods=["GET"])
 def list_alerts():
     """
     The active grow's alerts, each with `id`, `acknowledged_at`, `snoozed_until`
     and `unread`, and the `unread` count the bell shows.
-
-    Recording happens here, on read: an alert exists for the grower when the
-    dashboard shows it, and this is what the dashboard asks.
     """
     try:
-        report = current_anomalies(hours=24)
-        if not isinstance(report, dict) or report.get("error"):
+        report, items = record_alerts(int(time.time()))
+        if items is None:
             return jsonify(report if isinstance(report, dict) else {"error": "no report"}), 500
-        grow = get_active_grow()
-        scope = grow["id"] if grow else "none"
-        items = sync_alerts(_items(report), scope, int(time.time()))
         return jsonify({
             "status": report.get("status"),
             "no_active_grow": bool(report.get("no_active_grow")),
