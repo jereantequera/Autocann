@@ -612,10 +612,10 @@ Placa de 4 canales opto, activo-bajo, **con el jumper JD-VCC sacado**:
 
 ```
 GND  → GND del ESP32  +  negativo de la fuente de 5 V (cable corto y grueso)
-IN1  → GPIO 25   humidity_up
+IN1  → nada: el relé 1 se queda pegado, humidity_up pasó al 4
 IN2  → GPIO 26   humidity_down
 IN3  → GPIO 27   ventilation
-IN4  → libre
+IN4  → GPIO 25   humidity_up
 VCC  → 3V3 del ESP32          ⚠️ nunca 5 V: los pines IN reposarían en 5 V
 
 JD-VCC → +5 V de una fuente aparte
@@ -637,7 +637,7 @@ por USB adentro de la carpa. Así que el mapeo está en `RelayNodePins`
 
 | Variable | Default | Qué es |
 |---|---|---|
-| `AUTOCANN_RELAY_NODE_PIN_HUMIDITY_UP` | 25 | GPIO del nodo, IN1 |
+| `AUTOCANN_RELAY_NODE_PIN_HUMIDITY_UP` | 25 | GPIO del nodo, IN4 |
 | `AUTOCANN_RELAY_NODE_PIN_HUMIDITY_DOWN` | 26 | GPIO del nodo, IN2 |
 | `AUTOCANN_RELAY_NODE_PIN_VENTILATION` | 27 | GPIO del nodo, IN3 |
 | `AUTOCANN_RELAY_NODE_NAME` | `ESP32 relés` | Con qué nombre aparece la placa en el panel |
