@@ -18,17 +18,19 @@ import { escapeHtml, fmtComma, parseLocalDatetime } from './util.js';
 const WINDOW_MS = 60 * 60 * 1000;
 /** Two missed samples (they are five minutes apart) break the line. */
 const GAP_MS = 11 * 60 * 1000;
-/** Sparkline size in SVG units; it is stretched to the width it gets. */
-const SPARK = { width: 240, height: 48, pad: 4 };
+/** Room above and below the line inside the plot, in percent of its height. */
+const PLOT_PAD = 8;
 
 /**
  * Each metric the strip shows. `steady` is the change too small to call a
- * rise or a fall: about what the sensor wobbles by on its own.
+ * rise or a fall: about what the sensor wobbles by on its own. `step` is what
+ * the scale's ends are rounded to, so the axis reads 27,5 and 28,5 rather
+ * than 27,63 and 28,21; `tickDecimals` is how they are written.
  */
 const METRICS = {
-    temperature: { label: 'Temperatura', unit: '°C', decimals: 1, steady: 0.3, cls: 'temp' },
-    humidity: { label: 'Humedad', unit: '%', decimals: 0, steady: 1, cls: 'humidity' },
-    vpd: { label: 'VPD de hoja', unit: 'kPa', decimals: 2, steady: 0.05, cls: 'vpd' },
+    temperature: { label: 'Temperatura', unit: '°C', decimals: 1, steady: 0.3, step: 0.5, tickDecimals: 1, cls: 'temp' },
+    humidity: { label: 'Humedad', unit: '%', decimals: 0, steady: 1, step: 2, tickDecimals: 0, cls: 'humidity' },
+    vpd: { label: 'VPD de hoja', unit: 'kPa', decimals: 2, steady: 0.05, step: 0.1, tickDecimals: 1, cls: 'vpd' },
 };
 
 function timeOf(row) {
@@ -131,76 +133,159 @@ function round1(value) {
     return Math.round(value * 10) / 10;
 }
 
+function valueOf(metric) {
+    return metric === 'vpd' ? vpdOf : row => row[metric];
+}
+
+/** "16:05", in the browser's clock, for the axis and the tooltip. */
+function clockText(ms) {
+    const date = new Date(ms);
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /**
- * The sparkline of one metric across the hour, as an SVG string.
+ * Where everything of one chart sits, in percent of its plot box.
  *
- * x is time, not sample index, so a hole in the data is a hole in the line.
- * The y range is the data's own, widened to the band when there is one so the
- * band is always in view, and never narrower than `steady` so sensor noise is
- * not blown up into peaks.
+ * x is time across the hour, not sample index, so a hole in the data is a
+ * hole in the line. The scale is the data's own, widened to the band when
+ * there is one so the band is always in view, never narrower than four times
+ * `steady` so sensor noise is not blown up into peaks, and rounded out to
+ * `step` so its two ends are numbers worth printing on the axis.
+ *
+ * @returns {?{lo: number, hi: number, tStart: number, tEnd: number,
+ *             points: Array<{t: number, v: number, x: number, y: number}>,
+ *             segments: Array<Array<number>>, band: ?{top: number, bottom: number}}}
  */
-function sparklineSvg(rows, metric, band = null) {
-    const value = metric === 'vpd' ? vpdOf : row => row[metric];
-    const points = rows
+function chartModel(rows, metric, band = null) {
+    const value = valueOf(metric);
+    const raw = rows
         .map(row => ({ t: timeOf(row), v: value(row) }))
         .filter(p => Number.isFinite(p.v));
-    if (!points.length) return '';
+    if (!raw.length) return null;
 
-    const { width, height, pad } = SPARK;
-    const tEnd = points.at(-1).t;
-    const tStart = tEnd - WINDOW_MS;
-    let lo = Math.min(...points.map(p => p.v));
-    let hi = Math.max(...points.map(p => p.v));
+    const { steady, step } = METRICS[metric];
+    let lo = Math.min(...raw.map(p => p.v));
+    let hi = Math.max(...raw.map(p => p.v));
     if (band) {
         lo = Math.min(lo, band[0]);
         hi = Math.max(hi, band[1]);
     }
-    const minSpan = METRICS[metric].steady * 4;
+    const minSpan = steady * 4;
     if (hi - lo < minSpan) {
         const mid = (hi + lo) / 2;
         lo = mid - minSpan / 2;
         hi = mid + minSpan / 2;
     }
-    const x = t => round1(pad + (t - tStart) / WINDOW_MS * (width - 2 * pad));
-    const y = v => round1(pad + (hi - v) / (hi - lo) * (height - 2 * pad));
+    // Rounded out to the step; the tiny epsilon keeps 28.0 / 0.5 from
+    // becoming 56.0000001 and ceiling one step too far.
+    lo = Math.floor(lo / step + 1e-9) * step;
+    hi = Math.ceil(hi / step - 1e-9) * step;
+    // An even number of steps, so the middle line is a round number too.
+    if (Math.round((hi - lo) / step) % 2 === 1) hi += step;
 
+    const tEnd = raw.at(-1).t;
+    const tStart = tEnd - WINDOW_MS;
+    const x = t => round1((t - tStart) / WINDOW_MS * 100);
+    const y = v => round1(PLOT_PAD + (hi - v) / (hi - lo) * (100 - 2 * PLOT_PAD));
+
+    const points = raw.map(p => ({ ...p, x: x(p.t), y: y(p.v) }));
     const segments = [[]];
     points.forEach((p, i) => {
         if (i > 0 && p.t - points[i - 1].t > GAP_MS) segments.push([]);
-        segments.at(-1).push(`${x(p.t)},${y(p.v)}`);
+        segments.at(-1).push(i);
     });
 
-    const parts = [];
-    if (band) {
-        const top = y(band[1]);
-        parts.push(`<rect class="panel-hour__band" x="0" y="${top}" width="${width}" `
-            + `height="${round1(y(band[0]) - top)}"></rect>`);
-    }
-    for (const segment of segments) {
-        if (segment.length > 1) {
-            parts.push(`<polyline class="panel-hour__line" points="${segment.join(' ')}"></polyline>`);
-        }
-    }
-
-    return `<svg class="panel-hour__spark panel-hour__spark--${METRICS[metric].cls}" `
-        + `viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">`
-        + `${parts.join('')}</svg>`;
+    return {
+        lo, hi, tStart, tEnd, points, segments,
+        yLo: y(lo), yHi: y(hi),
+        band: band ? { top: y(band[1]), bottom: y(band[0]) } : null,
+    };
 }
 
-/** One column: the average big, the line, then the range and the move. */
+/** The sample closest in time to a spot across the plot (0-100). */
+function nearestPoint(model, xPct) {
+    if (!model?.points.length) return null;
+    return model.points.reduce((best, p) => (Math.abs(p.x - xPct) < Math.abs(best.x - xPct) ? p : best));
+}
+
+/** The tooltip's text for one sample: "16:05 · 27,9 °C". */
+function pointText(point, metric) {
+    const { unit, decimals } = METRICS[metric];
+    return `${clockText(point.t)} · ${fmtComma(point.v, decimals)}\u00a0${unit}`;
+}
+
+/**
+ * One chart: the plot with its scale on the right and the clock under it.
+ *
+ * The line and the band are an SVG stretched to its box; everything that has
+ * to keep its shape - the labels, the dot at "now", the tooltip - is HTML laid
+ * over it at the same percentages, so a stretched circle or squashed text can
+ * not happen.
+ */
+function chartHtml(model, metric) {
+    if (!model) return '';
+    const { tickDecimals, cls } = METRICS[metric];
+    const lines = model.segments
+        .filter(seg => seg.length > 1)
+        .map(seg => `<polyline class="panel-hour__line" points="${seg
+            .map(i => `${model.points[i].x},${model.points[i].y}`).join(' ')}"></polyline>`)
+        .join('');
+    const band = model.band
+        ? `<rect class="panel-hour__band" x="0" y="${model.band.top}" width="100" `
+            + `height="${round1(model.band.bottom - model.band.top)}"></rect>` : '';
+    const grid = [model.yHi, round1((model.yHi + model.yLo) / 2), model.yLo]
+        .map(y => `<line class="panel-hour__grid-line" x1="0" x2="100" y1="${y}" y2="${y}"></line>`)
+        .join('');
+    const last = model.points.at(-1);
+    const mid = (model.lo + model.hi) / 2;
+
+    return `<div class="panel-hour__chart panel-hour__chart--${cls}" data-metric="${metric}">
+        <div class="panel-hour__plot">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${band}${grid}${lines}</svg>
+            <span class="panel-hour__now" style="left:${last.x}%;top:${last.y}%" aria-hidden="true"></span>
+            <span class="panel-hour__cursor" hidden></span>
+            <span class="panel-hour__tip" role="status" hidden></span>
+        </div>
+        <div class="panel-hour__yaxis" aria-hidden="true">
+            <span style="top:${model.yHi}%">${escapeHtml(fmtComma(model.hi, tickDecimals))}</span>
+            <span style="top:${round1((model.yHi + model.yLo) / 2)}%">${escapeHtml(fmtComma(mid, tickDecimals))}</span>
+            <span style="top:${model.yLo}%">${escapeHtml(fmtComma(model.lo, tickDecimals))}</span>
+        </div>
+        <div class="panel-hour__xaxis" aria-hidden="true">
+            <span>${clockText(model.tStart)}</span>
+            <span>${clockText(model.tStart + WINDOW_MS / 2)}</span>
+            <span>ahora</span>
+        </div>
+    </div>`;
+}
+
+/** "objetivo 72 – 80 %", next to a swatch of the shaded band: the key to it. */
+function bandText(band, metric) {
+    if (!band) return '';
+    const { unit, decimals } = METRICS[metric];
+    return `objetivo ${fmtComma(band[0], decimals)} – ${fmtComma(band[1], decimals)}\u00a0${unit}`;
+}
+
+/** One column: the average big, the chart, then the extremes, the move and the key. */
 function metricHtml(rows, summary, metric, band) {
     const { label, unit, decimals } = METRICS[metric];
     const stats = summary[metric];
     const avg = stats ? fmtComma(stats.avg, decimals) : '--';
+    // Each half kept whole: a narrow column breaks at the dot, not inside "máx 25,1".
     const range = stats
-        ? `${fmtComma(stats.min, decimals)} – ${fmtComma(stats.max, decimals)}` : '--';
+        ? `<span class="panel-hour__nowrap">mín ${escapeHtml(fmtComma(stats.min, decimals))}</span> · `
+            + `<span class="panel-hour__nowrap">máx ${escapeHtml(fmtComma(stats.max, decimals))}</span>`
+        : '--';
     const change = changeText(stats, metric);
+    const key = bandText(band, metric);
     return `<div class="panel-hour__metric">
         <span class="ac-readout__label">${escapeHtml(label)}</span>
         <span class="panel-hour__avg">${escapeHtml(avg)}<span class="ac-readout__unit"> ${escapeHtml(unit)} prom.</span></span>
-        ${sparklineSvg(rows, metric, band)}
-        <span class="ac-readout__sub">${escapeHtml(range)}${change
-            ? `<span class="panel-hour__sep"> · </span><span class="panel-hour__change">${escapeHtml(change)}</span>` : ''}</span>
+        ${chartHtml(chartModel(rows, metric, band), metric)}
+        <span class="ac-readout__sub">${range}</span>
+        ${change ? `<span class="ac-readout__sub">${escapeHtml(change)}</span>` : ''}
+        ${key ? `<span class="ac-readout__sub panel-hour__key">${escapeHtml(key)}</span>` : ''}
     </div>`;
 }
 
@@ -211,21 +296,25 @@ function inRangeText(summary) {
     return `En rango ${percent} % del tiempo · ${inRange} de ${total} lecturas`;
 }
 
+/** The band each chart shades: the stage's VPD range, and the humidity target now. */
+function chartBands(band, humidityBand) {
+    const vpd = band?.kind !== 'humidity'
+        && Number.isFinite(band?.vpd_min) && Number.isFinite(band?.vpd_max)
+        ? [band.vpd_min, band.vpd_max] : null;
+    const humidity = Array.isArray(humidityBand) && humidityBand.length === 2
+        && humidityBand.every(Number.isFinite) ? humidityBand : null;
+    return { temperature: null, humidity, vpd };
+}
+
 /** The whole strip's body, or the empty state when there is nothing to show. */
 function renderHourHtml(rows, band, humidityBand) {
     if (!rows.length) {
         return '<p class="ac-readout__sub">Sin lecturas en la última hora.</p>';
     }
     const summary = hourSummary(rows, band);
-    const vpdBand = band?.kind !== 'humidity'
-        && Number.isFinite(band?.vpd_min) && Number.isFinite(band?.vpd_max)
-        ? [band.vpd_min, band.vpd_max] : null;
-    const rhBand = Array.isArray(humidityBand) && humidityBand.length === 2
-        && humidityBand.every(Number.isFinite) ? humidityBand : null;
+    const bands = chartBands(band, humidityBand);
     return `<div class="panel-hour__grid">
-        ${metricHtml(rows, summary, 'temperature', null)}
-        ${metricHtml(rows, summary, 'humidity', rhBand)}
-        ${metricHtml(rows, summary, 'vpd', vpdBand)}
+        ${Object.keys(METRICS).map(metric => metricHtml(rows, summary, metric, bands[metric])).join('')}
     </div>`;
 }
 
@@ -233,7 +322,28 @@ function renderHourHtml(rows, band, humidityBand) {
 // Page
 // ===============================
 
-const view = { rows: [], current: null, band: null };
+const view = { rows: [], current: null, band: null, models: {} };
+/** Which chart the pointer is on and where across it, kept across redraws. */
+const hover = { metric: null, x: 0 };
+
+/** Shows the sample under the pointer on the chart it is over, and hides the rest. */
+function syncHover(body) {
+    for (const chart of body.querySelectorAll('.panel-hour__chart')) {
+        const metric = chart.dataset.metric;
+        const cursor = chart.querySelector('.panel-hour__cursor');
+        const tip = chart.querySelector('.panel-hour__tip');
+        const point = metric === hover.metric ? nearestPoint(view.models[metric], hover.x) : null;
+        cursor.hidden = !point;
+        tip.hidden = !point;
+        if (!point) continue;
+        cursor.style.left = `${point.x}%`;
+        cursor.style.top = `${point.y}%`;
+        tip.textContent = pointText(point, metric);
+        tip.style.left = `${point.x}%`;
+        // The tip hangs off the side with room for it.
+        tip.classList.toggle('is-left', point.x > 60);
+    }
+}
 
 function renderLastHour() {
     const body = document.getElementById('panel-hour-body');
@@ -241,8 +351,47 @@ function renderLastHour() {
     if (!body) return;
 
     const rows = hourRows(view.rows, view.current);
+    const bands = chartBands(view.band, view.current?.humidity_band);
+    view.models = Object.fromEntries(Object.keys(METRICS)
+        .map(metric => [metric, chartModel(rows, metric, bands[metric])]));
     body.innerHTML = renderHourHtml(rows, view.band, view.current?.humidity_band);
     if (meta) meta.textContent = rows.length ? inRangeText(hourSummary(rows, view.band)) : '';
+    syncHover(body);
+}
+
+/**
+ * Hover, or a tap on a phone, shows the time and the value under the finger.
+ * Delegated on the body because the charts are redrawn on every reading.
+ */
+function wireLastHour() {
+    const body = document.getElementById('panel-hour-body');
+    if (!body) return;
+
+    const follow = event => {
+        const plot = event.target.closest('.panel-hour__plot');
+        if (!plot) return;
+        const rect = plot.getBoundingClientRect();
+        hover.metric = plot.closest('.panel-hour__chart').dataset.metric;
+        hover.x = (event.clientX - rect.left) / rect.width * 100;
+        syncHover(body);
+    };
+    body.addEventListener('pointermove', follow);
+    body.addEventListener('pointerdown', follow);
+    // A mouse leaving lets go; a finger lifting does not, so the value stays
+    // to be read until the next tap somewhere else.
+    body.addEventListener('pointerout', event => {
+        if (event.pointerType === 'touch' || !event.target.closest('.panel-hour__plot')) return;
+        if (event.relatedTarget && event.target.closest('.panel-hour__plot')
+            .contains(event.relatedTarget)) return;
+        hover.metric = null;
+        syncHover(body);
+    });
+    document.addEventListener('pointerdown', event => {
+        if (hover.metric && !event.target.closest('.panel-hour__plot')) {
+            hover.metric = null;
+            syncHover(body);
+        }
+    });
 }
 
 /** Raw samples of the active grow; the panel polls it once a minute. */
@@ -266,6 +415,7 @@ function setLastHourBand(band) {
 }
 
 export {
-    hourRows, hourSummary, changeText, sparklineSvg, renderHourHtml, inRangeText,
-    fetchLastHour, setLastHourCurrent, setLastHourBand, renderLastHour,
+    hourRows, hourSummary, changeText, chartModel, chartHtml, nearestPoint, pointText,
+    renderHourHtml, inRangeText,
+    fetchLastHour, setLastHourCurrent, setLastHourBand, renderLastHour, wireLastHour,
 };

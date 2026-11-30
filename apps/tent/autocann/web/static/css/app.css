@@ -4864,10 +4864,33 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
     font-size: 13px;
 }
 
-.panel-hour__spark {
+/* The chart: plot on the left, its scale on the right, the clock under both. */
+.panel-hour__chart {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-1);
+}
+
+.panel-hour__plot {
+    position: relative;
+    height: 72px;
+    touch-action: pan-y;
+    cursor: crosshair;
+}
+
+.panel-hour__plot svg {
     display: block;
     width: 100%;
-    height: 48px;
+    height: 100%;
+    overflow: visible;
+}
+
+.panel-hour__grid-line {
+    stroke: var(--hairline);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
 }
 
 .panel-hour__band {
@@ -4884,12 +4907,98 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
     stroke-linejoin: round;
 }
 
-.panel-hour__spark--temp .panel-hour__line {
-    stroke: var(--data-temp);
+.panel-hour__chart--temp .panel-hour__line { stroke: var(--data-temp); }
+.panel-hour__chart--humidity .panel-hour__line { stroke: var(--data-water); }
+
+.panel-hour__chart--temp { --line: var(--data-temp); }
+.panel-hour__chart--humidity { --line: var(--data-water); }
+.panel-hour__chart--vpd { --line: var(--fg-secondary); }
+
+/* The dot at "now" and the one under the pointer: HTML, so they stay round. */
+.panel-hour__now,
+.panel-hour__cursor {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    border-radius: var(--radius-full);
+    background: var(--line);
+    pointer-events: none;
 }
 
-.panel-hour__spark--humidity .panel-hour__line {
-    stroke: var(--data-water);
+.panel-hour__cursor {
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    background: var(--surface-0);
+    border: 2px solid var(--line);
+}
+
+.panel-hour__tip {
+    position: absolute;
+    bottom: 100%;
+    margin-bottom: var(--space-1);
+    transform: translateX(-10%);
+    padding: 2px var(--space-2);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface-overlay);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.panel-hour__tip.is-left {
+    transform: translateX(-90%);
+}
+
+.panel-hour__yaxis {
+    position: relative;
+    min-width: 3ch;
+}
+
+.panel-hour__yaxis span,
+.panel-hour__xaxis span {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+}
+
+.panel-hour__yaxis span {
+    position: absolute;
+    left: 0;
+    transform: translateY(-50%);
+}
+
+.panel-hour__xaxis {
+    display: flex;
+    justify-content: space-between;
+    padding-top: var(--space-1);
+}
+
+.panel-hour__nowrap {
+    white-space: nowrap;
+}
+
+.panel-hour__key {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* The swatch is the band's own colour, so the key names what is shaded. */
+.panel-hour__key::before {
+    content: "";
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--state-ok) 30%, transparent);
 }
 
 /* Three columns on a phone too, just tighter: the point is to see the hour
@@ -4911,8 +5020,18 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
         font-size: 11px;
     }
 
-    .panel-hour__spark {
-        height: 36px;
+    .panel-hour__plot {
+        height: 56px;
+    }
+
+    .panel-hour__yaxis span,
+    .panel-hour__xaxis span {
+        font-size: 10px;
+    }
+
+    /* Three clocks do not fit a third of a phone: the ends say enough. */
+    .panel-hour__xaxis span:nth-child(2) {
+        display: none;
     }
 
     .panel-hour .ac-readout__sub,
@@ -4920,13 +5039,7 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
         font-size: 12px;
     }
     /* The move gets its own line; the separator only made sense beside the range. */
-    .panel-hour__sep {
-        display: none;
-    }
 
-    .panel-hour__change {
-        display: block;
-    }
 }
 
 /* ---------- VPD chart ---------- */
