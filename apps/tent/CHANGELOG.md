@@ -1,5 +1,20 @@
 # Changelog
 
+## La última hora, en el panel
+
+Desde el home se veía cómo estaba la carpa ahora, pero no cómo había estado: la
+estela del gráfico VPD son promedios por hora, así que toda la última hora era
+un solo punto, y el gráfico de 1 h estaba en Estadísticas.
+
+- **Bloque "Última hora" debajo del gráfico VPD**, siempre a la vista, sin
+  pestañas: temperatura, humedad y VPD de hoja con su promedio, una curva de las
+  muestras de la última hora (`/api/sensor-history?period=1h`, una cada cinco
+  minutos, más la lectura en vivo), mínimo–máximo y cuánto subió o bajó.
+- **Cuánto de la hora estuvo en rango**, contra la misma banda de la etapa que
+  dibuja el gráfico VPD (la recibe por evento, no la pide de nuevo).
+- Un hueco de más de dos muestras corta la curva en vez de unirla con una recta.
+- En celular quedan las tres columnas, más chicas, para verlo de una.
+
 ## Tres días sin sensores, guardados como tres días de 24,6 °C
 
 Del 2026-11-26 a las 16:35 al 2026-11-29 a las 20:58 los dos DHT22 del nodo de

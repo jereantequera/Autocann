@@ -1,6 +1,6 @@
 /**
  * The panel's own pieces: the status line, the watering strip, the two tabs,
- * and the hourly history that feeds the VPD chart's trail.
+ * the hourly history that feeds the VPD chart's trail, and the last hour.
  *
  * They exist because the panel must not depend on anything selected somewhere
  * else: its history is fixed at 24 hours rather than reading the range selector
@@ -11,6 +11,7 @@
 import { apiGet } from './api.js';
 import { latestHealth } from './health.js';
 import { fetchLogbook, wireLogbook } from './logbook.js';
+import { fetchLastHour, setLastHourBand, setLastHourCurrent } from './lasthour.js';
 import { config } from './state.js';
 import { panelStatus } from './status.js';
 import { setVpdCurrent, setVpdTrail, wireVpdChart } from './vpdchart.js';
@@ -153,6 +154,7 @@ function fetchPanelHistory() {
         .then(data => {
             if (data && Array.isArray(data.data)) setVpdTrail(data.data);
         });
+    fetchLastHour();
 }
 
 function wirePanel() {
@@ -166,7 +168,10 @@ function wirePanel() {
         latest.current = event.detail || null;
         renderStatus();
         setVpdCurrent(latest.current);
+        setLastHourCurrent(latest.current);
     });
+
+    document.addEventListener('vpd-band:updated', event => setLastHourBand(event.detail));
 
     document.addEventListener('outputs:updated', event => {
         latest.outputs = event.detail?.outputs || [];
