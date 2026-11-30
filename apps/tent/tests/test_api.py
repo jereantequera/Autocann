@@ -1004,6 +1004,14 @@ def test_the_vpd_score_refuses_every_grow_at_once_through_the_api(client, temp_d
     assert "error" in client.get("/api/weekly-report?grow_id=all").get_json()
 
 
+@pytest.mark.parametrize("period", ["1h", "2h", "4h", "6h", "12h"])
+def test_the_panel_last_hours_ranges_are_all_accepted(client, period):
+    """The panel's Última hora chips ask for these; none may come back a 400."""
+    response = client.get(f"/api/sensor-history?period={period}")
+    assert response.status_code == 200
+    assert "data" in response.get_json()
+
+
 @pytest.mark.parametrize("value", ["todos", "1.5", "' OR 1=1", ""])
 def test_a_grow_scope_that_is_not_one_is_refused_rather_than_ignored(client, value):
     """

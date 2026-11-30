@@ -4837,6 +4837,13 @@ body:not(.is-booting) .view.is-active:not(.is-loading) {
     color: var(--fg);
 }
 
+/* The range chips sit under the heading, at their own width, never stretched. */
+.panel-hour__ranges {
+    align-self: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
 .panel-hour__grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

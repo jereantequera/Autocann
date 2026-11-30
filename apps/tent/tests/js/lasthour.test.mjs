@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    changeText, chartHtml, chartModel, hourRows, hourSummary, inRangeText, nearestPoint, pointText,
-    renderHourHtml,
+    RANGES, changeText, chartHtml, chartModel, hourRows, hourSummary, inRangeText, nearestPoint, pointText,
+    rangeTitle, renderHourHtml,
 } from '../../autocann/web/static/js/lasthour.js';
 
 const T0 = 1_780_000_000;
@@ -118,4 +118,23 @@ test('the strip shows the three averages', () => {
     assert.match(html, /mín 24,0<\/span> · <span class="panel-hour__nowrap">máx 26,0/);
     assert.match(html, /subió 2,0\u00a0°C/);
     assert.match(html, /objetivo 55 – 65\u00a0%/);
+});
+
+test('the chips are 1, 2, 4, 6 and 12 hours, and the heading follows them', () => {
+    assert.deepEqual(RANGES, [1, 2, 4, 6, 12]);
+    assert.equal(rangeTitle(1), 'Última hora');
+    assert.equal(rangeTitle(4), 'Últimas 4 horas');
+});
+
+test('a wider range keeps older samples and spreads them across the plot', () => {
+    const rows = [row(-200, 24, 60, 1), row(-100, 24, 60, 1), row(0, 24, 60, 1)];
+    const fourHours = 4 * 60 * 60 * 1000;
+    assert.equal(hourRows(rows, null).length, 1);
+    assert.equal(hourRows(rows, null, fourHours).length, 3);
+    const model = chartModel(hourRows(rows, null, fourHours), 'temperature', null, fourHours);
+    assert.deepEqual(model.points.map(p => p.x), [16.7, 58.3, 100]);
+});
+
+test('the empty state names the range that came back empty', () => {
+    assert.match(renderHourHtml([], null, null, 6), /Sin lecturas en las últimas 6 horas/);
 });
