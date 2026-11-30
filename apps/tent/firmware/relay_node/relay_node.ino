@@ -44,10 +44,10 @@
  * CABLEADO (placa de 4 canales opto, activo-bajo)
  *
  *     GND  -> GND del ESP32, y negativo de la fuente de 5 V (cable corto y grueso)
- *     IN1  -> GPIO 25   humidity_up
+ *     IN1  -> nada: el rele 1 se queda pegado, humidity_up paso al 4
  *     IN2  -> GPIO 26   humidity_down
  *     IN3  -> GPIO 27   ventilation
- *     IN4  -> libre
+ *     IN4  -> GPIO 25   humidity_up
  *     VCC  -> 3V3 del ESP32    <-- NUNCA 5 V: los pines IN reposarian en 5 V
  *
  *     Header de 2 pines, con el jumper SACADO:

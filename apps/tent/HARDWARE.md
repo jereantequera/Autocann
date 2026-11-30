@@ -79,7 +79,7 @@ efectivamente montado y verificado de punta a punta.
 │ ESP32 sensores       │   │ ESP32 relés          │   │ Raspberry Pi        │
 │ 192.168.100.76       │   │ 192.168.100.77       │   │ 192.168.100.37      │
 │                      │   │                      │   │                     │
-│ GPIO 32 → DHT22 "a"  │   │ GPIO 25 → IN1 hum+   │   │ decide · dashboard  │
+│ GPIO 32 → DHT22 "a"  │   │ GPIO 25 → IN4 hum+   │   │ decide · dashboard  │
 │          primario    │   │ GPIO 26 → IN2 hum−   │   │ SQLite · Redis      │
 │ GPIO 33 → DHT22 "b"  │   │ GPIO 27 → IN3 vent   │   │ DHT22 exterior      │
 │          observador  │   │ GPIO 19 → LED IR     │   │                     │
@@ -96,7 +96,8 @@ declarar el dato viejo.
 ### La placa de relés, y por qué importa el detalle
 
 Placa genérica de 4 canales con relés SONGLE **SRD-05VDC-SL-C** y
-optoacopladores **EL817**. Dos particularidades de *esta* variante:
+optoacopladores **EL817**. Dos particularidades de *esta* variante, y una de
+*esta* placa:
 
 - **El header de potencia tiene 2 pines (`VCC` / `JD-VCC`), no los 3 habituales.**
   No hay masa de potencia dedicada, así que el retorno de las bobinas comparte
@@ -106,11 +107,18 @@ optoacopladores **EL817**. Dos particularidades de *esta* variante:
 - **`COM` es el borne del medio y `NO` el de su derecha.** Las cargas van en
   COM + NO. De eso depende que desenergizado signifique apagado, y con eso
   todas las barreras de seguridad.
+- **El relé 1 se queda pegado, así que no se usa.** `humidity_up` pasó al
+  relé 4: el cable del GPIO 25 va a `IN4` y el humidificador a COM + NO del
+  relé 4. `IN1` quedó sin conectar.
 
-El mapeo IN1/IN2/IN3 de arriba está **en dos lugares**: en el firmware, que es
-el que lo aplica, y en `RelayNodePins` (`autocann/config/relays.py`), que es el que lo
+El GPIO de cada salida está **en dos lugares**: en el firmware, que es el que lo
+aplica, y en `RelayNodePins` (`autocann/config/relays.py`), que es el que lo
 muestra en el panel — el nodo no informa su cableado, sólo consulta. Si alguna
 vez se reflashea con otros pines hay que tocar los dos; `make test` avisa.
+
+El número de relé, en cambio, no está en ningún código: el firmware sólo pone el
+GPIO en bajo, y se prende el relé cuyo `IN` tenga ese cable. Pasar una salida a
+otro relé de la placa es mover el cable de `IN` y la carga, sin reflashear.
 
 El `VCC` de señal se alimenta de los **3V3 del ESP32, nunca de 5 V**: con 5 V
 los pines IN reposarían en 5 V y los GPIO del ESP32 no son tolerantes. En esta
