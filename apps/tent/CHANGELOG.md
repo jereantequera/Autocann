@@ -23,6 +23,11 @@ un solo punto, y el gráfico de 1 h estaba en Estadísticas.
   gráficos. El título la sigue ("Últimas 6 horas"), el "en rango" se calcula
   sobre esa franja y la elección queda guardada en esa pantalla. La API acepta
   ahora `period=2h` y `period=4h` en `/api/sensor-history`.
+- **El home entra en la pantalla sin scroll.** Los chips son más chicos y van
+  al lado del título; el bloque es más bajo (curvas de 56 px, mín · máx · cambio
+  en una línea), y en escritorio el gráfico VPD toma el ancho que deja lugar
+  abajo para todo lo demás (`--panel-vpd-reserve`). Medido sin scroll en
+  1366×768, 1440×900, 1536×864 y 1920×1080.
 
 ## Tres días sin sensores, guardados como tres días de 24,6 °C
 
