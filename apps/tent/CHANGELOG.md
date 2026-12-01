@@ -19,6 +19,10 @@ un solo punto, y el gráfico de 1 h estaba en Estadísticas.
   hora a "ahora"), un punto en la lectura actual, la franja explicada
   ("objetivo 58 – 71 %") y, al pasar el mouse o tocar, la hora y el valor de
   esa muestra.
+- **Franja horaria a elegir: 1, 2, 4, 6 o 12 h**, con chips arriba de los
+  gráficos. El título la sigue ("Últimas 6 horas"), el "en rango" se calcula
+  sobre esa franja y la elección queda guardada en esa pantalla. La API acepta
+  ahora `period=2h` y `period=4h` en `/api/sensor-history`.
 
 ## Tres días sin sensores, guardados como tres días de 24,6 °C
 

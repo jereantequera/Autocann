@@ -1,10 +1,11 @@
 /**
- * Última hora: how the tent has been for the last sixty minutes, on the panel
+ * Última hora: how the tent has been for the last hour (or two, four, six or
+ * twelve, from the chips above it), on the panel
  * itself, under the VPD chart. The readouts say how it is now and the chart's
  * trail is hourly averages, so neither could say "the humidity dipped twenty
  * minutes ago"; this strip can.
  *
- * The rows are the raw samples of the active grow (/api/sensor-history?period=1h,
+ * The rows are the raw samples of the active grow (/api/sensor-history?period=Nh,
  * one every five minutes) with the live reading appended, so the line ends
  * where the readouts are.
  *
@@ -15,7 +16,11 @@
 import { apiGet } from './api.js';
 import { escapeHtml, fmtComma, parseLocalDatetime } from './util.js';
 
-const WINDOW_MS = 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** The chips, in hours. One is the default: it is what the strip was made for. */
+const RANGES = [1, 2, 4, 6, 12];
+const DEFAULT_HOURS = 1;
+const STORAGE_KEY = 'autocann.panel.lastHourRange';
 /** Two missed samples (they are five minutes apart) break the line. */
 const GAP_MS = 11 * 60 * 1000;
 /** Room above and below the line inside the plot, in percent of its height. */
@@ -56,13 +61,13 @@ function hasReading(row) {
  * measured back from the newest reading rather than from the browser's clock,
  * which on a wall tablet is not always right.
  */
-function hourRows(rows, current) {
+function hourRows(rows, current, windowMs = HOUR_MS) {
     const usable = (rows || []).filter(hasReading).sort((a, b) => timeOf(a) - timeOf(b));
     if (hasReading(current) && (!usable.length || timeOf(current) > timeOf(usable.at(-1)))) {
         usable.push(current);
     }
     if (!usable.length) return [];
-    const from = timeOf(usable.at(-1)) - WINDOW_MS;
+    const from = timeOf(usable.at(-1)) - windowMs;
     return usable.filter(row => timeOf(row) >= from);
 }
 
@@ -157,7 +162,7 @@ function clockText(ms) {
  *             points: Array<{t: number, v: number, x: number, y: number}>,
  *             segments: Array<Array<number>>, band: ?{top: number, bottom: number}}}
  */
-function chartModel(rows, metric, band = null) {
+function chartModel(rows, metric, band = null, windowMs = HOUR_MS) {
     const value = valueOf(metric);
     const raw = rows
         .map(row => ({ t: timeOf(row), v: value(row) }))
@@ -185,8 +190,8 @@ function chartModel(rows, metric, band = null) {
     if (Math.round((hi - lo) / step) % 2 === 1) hi += step;
 
     const tEnd = raw.at(-1).t;
-    const tStart = tEnd - WINDOW_MS;
-    const x = t => round1((t - tStart) / WINDOW_MS * 100);
+    const tStart = tEnd - windowMs;
+    const x = t => round1((t - tStart) / windowMs * 100);
     const y = v => round1(PLOT_PAD + (hi - v) / (hi - lo) * (100 - 2 * PLOT_PAD));
 
     const points = raw.map(p => ({ ...p, x: x(p.t), y: y(p.v) }));
@@ -197,7 +202,7 @@ function chartModel(rows, metric, band = null) {
     });
 
     return {
-        lo, hi, tStart, tEnd, points, segments,
+        lo, hi, tStart, tEnd, windowMs, points, segments,
         yLo: y(lo), yHi: y(hi),
         band: band ? { top: y(band[1]), bottom: y(band[0]) } : null,
     };
@@ -254,7 +259,7 @@ function chartHtml(model, metric) {
         </div>
         <div class="panel-hour__xaxis" aria-hidden="true">
             <span>${clockText(model.tStart)}</span>
-            <span>${clockText(model.tStart + WINDOW_MS / 2)}</span>
+            <span>${clockText(model.tStart + model.windowMs / 2)}</span>
             <span>ahora</span>
         </div>
     </div>`;
@@ -268,7 +273,7 @@ function bandText(band, metric) {
 }
 
 /** One column: the average big, the chart, then the extremes, the move and the key. */
-function metricHtml(rows, summary, metric, band) {
+function metricHtml(rows, summary, metric, band, windowMs) {
     const { label, unit, decimals } = METRICS[metric];
     const stats = summary[metric];
     const avg = stats ? fmtComma(stats.avg, decimals) : '--';
@@ -282,7 +287,7 @@ function metricHtml(rows, summary, metric, band) {
     return `<div class="panel-hour__metric">
         <span class="ac-readout__label">${escapeHtml(label)}</span>
         <span class="panel-hour__avg">${escapeHtml(avg)}<span class="ac-readout__unit"> ${escapeHtml(unit)} prom.</span></span>
-        ${chartHtml(chartModel(rows, metric, band), metric)}
+        ${chartHtml(chartModel(rows, metric, band, windowMs), metric)}
         <span class="ac-readout__sub">${range}</span>
         ${change ? `<span class="ac-readout__sub">${escapeHtml(change)}</span>` : ''}
         ${key ? `<span class="ac-readout__sub panel-hour__key">${escapeHtml(key)}</span>` : ''}
@@ -306,15 +311,22 @@ function chartBands(band, humidityBand) {
     return { temperature: null, humidity, vpd };
 }
 
+/** "Última hora", "Últimas 4 horas": the heading follows the chip. */
+function rangeTitle(hours) {
+    return hours === 1 ? 'Última hora' : `Últimas ${hours} horas`;
+}
+
 /** The whole strip's body, or the empty state when there is nothing to show. */
-function renderHourHtml(rows, band, humidityBand) {
+function renderHourHtml(rows, band, humidityBand, hours = DEFAULT_HOURS) {
     if (!rows.length) {
-        return '<p class="ac-readout__sub">Sin lecturas en la última hora.</p>';
+        const when = hours === 1 ? 'la última hora' : `las últimas ${hours} horas`;
+        return `<p class="ac-readout__sub">Sin lecturas en ${escapeHtml(when)}.</p>`;
     }
     const summary = hourSummary(rows, band);
     const bands = chartBands(band, humidityBand);
     return `<div class="panel-hour__grid">
-        ${Object.keys(METRICS).map(metric => metricHtml(rows, summary, metric, bands[metric])).join('')}
+        ${Object.keys(METRICS).map(metric =>
+            metricHtml(rows, summary, metric, bands[metric], hours * HOUR_MS)).join('')}
     </div>`;
 }
 
@@ -322,7 +334,25 @@ function renderHourHtml(rows, band, humidityBand) {
 // Page
 // ===============================
 
-const view = { rows: [], current: null, band: null, models: {} };
+const view = { rows: [], current: null, band: null, models: {}, hours: DEFAULT_HOURS };
+
+/** The range picked last on this screen; a wall tablet should keep its choice. */
+function readRange() {
+    try {
+        const hours = Number(localStorage.getItem(STORAGE_KEY));
+        return RANGES.includes(hours) ? hours : DEFAULT_HOURS;
+    } catch {
+        return DEFAULT_HOURS;
+    }
+}
+
+function saveRange(hours) {
+    try {
+        localStorage.setItem(STORAGE_KEY, String(hours));
+    } catch {
+        // Private mode or blocked storage: the choice lasts until the reload.
+    }
+}
 /** Which chart the pointer is on and where across it, kept across redraws. */
 const hover = { metric: null, x: 0 };
 
@@ -350,11 +380,14 @@ function renderLastHour() {
     const meta = document.getElementById('panel-hour-meta');
     if (!body) return;
 
-    const rows = hourRows(view.rows, view.current);
+    const windowMs = view.hours * HOUR_MS;
+    const rows = hourRows(view.rows, view.current, windowMs);
     const bands = chartBands(view.band, view.current?.humidity_band);
     view.models = Object.fromEntries(Object.keys(METRICS)
-        .map(metric => [metric, chartModel(rows, metric, bands[metric])]));
-    body.innerHTML = renderHourHtml(rows, view.band, view.current?.humidity_band);
+        .map(metric => [metric, chartModel(rows, metric, bands[metric], windowMs)]));
+    body.innerHTML = renderHourHtml(rows, view.band, view.current?.humidity_band, view.hours);
+    const title = document.getElementById('panel-hour-title');
+    if (title) title.textContent = rangeTitle(view.hours);
     if (meta) meta.textContent = rows.length ? inRangeText(hourSummary(rows, view.band)) : '';
     syncHover(body);
 }
@@ -366,6 +399,27 @@ function renderLastHour() {
 function wireLastHour() {
     const body = document.getElementById('panel-hour-body');
     if (!body) return;
+
+    view.hours = readRange();
+    const chips = document.getElementById('panel-hour-ranges');
+    const syncChips = () => chips?.querySelectorAll('[data-hours]').forEach(chip => {
+        chip.setAttribute('aria-pressed', String(Number(chip.dataset.hours) === view.hours));
+    });
+    syncChips();
+    chips?.addEventListener('click', event => {
+        const chip = event.target.closest('[data-hours]');
+        if (!chip) return;
+        const hours = Number(chip.dataset.hours);
+        if (!RANGES.includes(hours) || hours === view.hours) return;
+        view.hours = hours;
+        saveRange(hours);
+        syncChips();
+        hover.metric = null;
+        // Drawn at once with the rows already here (hourRows cuts them to a
+        // narrower window); a wider one fills in when its fetch lands.
+        renderLastHour();
+        fetchLastHour();
+    });
 
     const follow = event => {
         const plot = event.target.closest('.panel-hour__plot');
@@ -396,8 +450,13 @@ function wireLastHour() {
 
 /** Raw samples of the active grow; the panel polls it once a minute. */
 function fetchLastHour() {
-    return apiGet('/api/sensor-history?period=1h', { key: 'panel-last-hour' }).then(data => {
-        if (!data || !Array.isArray(data.data)) return;
+    const hours = view.hours;
+    // One key per range: apiGet drops a request whose key is already in flight,
+    // and a chip tapped during the poll's fetch must still get its own.
+    const key = `panel-last-hour-${hours}`;
+    return apiGet(`/api/sensor-history?period=${hours}h`, { key }).then(data => {
+        // A reply for a range already left behind is dropped, not drawn.
+        if (!data || !Array.isArray(data.data) || hours !== view.hours) return;
         view.rows = data.data;
         renderLastHour();
     });
@@ -415,7 +474,7 @@ function setLastHourBand(band) {
 }
 
 export {
-    hourRows, hourSummary, changeText, chartModel, chartHtml, nearestPoint, pointText,
+    RANGES, rangeTitle, hourRows, hourSummary, changeText, chartModel, chartHtml, nearestPoint, pointText,
     renderHourHtml, inRangeText,
     fetchLastHour, setLastHourCurrent, setLastHourBand, renderLastHour, wireLastHour,
 };
