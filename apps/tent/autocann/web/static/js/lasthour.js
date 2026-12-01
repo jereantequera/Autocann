@@ -288,8 +288,8 @@ function metricHtml(rows, summary, metric, band, windowMs) {
         <span class="ac-readout__label">${escapeHtml(label)}</span>
         <span class="panel-hour__avg">${escapeHtml(avg)}<span class="ac-readout__unit"> ${escapeHtml(unit)} prom.</span></span>
         ${chartHtml(chartModel(rows, metric, band, windowMs), metric)}
-        <span class="ac-readout__sub">${range}</span>
-        ${change ? `<span class="ac-readout__sub">${escapeHtml(change)}</span>` : ''}
+        <span class="ac-readout__sub">${range}${change
+            ? ` · <span class="panel-hour__nowrap">${escapeHtml(change)}</span>` : ''}</span>
         ${key ? `<span class="ac-readout__sub panel-hour__key">${escapeHtml(key)}</span>` : ''}
     </div>`;
 }

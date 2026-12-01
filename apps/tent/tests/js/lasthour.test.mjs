@@ -116,7 +116,7 @@ test('the strip shows the three averages', () => {
     assert.match(html, />61<span/);
     assert.match(html, />1,10<span/);
     assert.match(html, /mín 24,0<\/span> · <span class="panel-hour__nowrap">máx 26,0/);
-    assert.match(html, /subió 2,0\u00a0°C/);
+    assert.match(html, /máx 26,0<\/span> · <span class="panel-hour__nowrap">subió 2,0\u00a0°C/);
     assert.match(html, /objetivo 55 – 65\u00a0%/);
 });
 
