@@ -181,6 +181,15 @@ function environmentSentence(current, stage) {
  * two cannot end up disagreeing about whether anything is switching.
  */
 function panelStatus(current, health, mode, outputs = [], stageNames = {}, now = Date.now()) {
+    const status = tentStatus(current, health, mode, outputs, stageNames, now);
+    // El respaldo controlando no cambia cómo está la carpa, pero sí cuánto
+    // creerle al número: lo dice al final de la línea, sin tapar el estado.
+    const standIn = (health?.sensors || []).find(sensor => sensor.standing_in);
+    if (!standIn || status.level === 'idle') return status;
+    return { ...status, text: `${status.text} · Controla ${standIn.label || 'el respaldo'}, corregido.` };
+}
+
+function tentStatus(current, health, mode, outputs, stageNames, now) {
     const idle = (title, text) => ({ level: 'idle', title, text });
 
     const hasReadings = !!current

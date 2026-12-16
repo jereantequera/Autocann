@@ -84,7 +84,8 @@ def build_child_env(
     """
     env = dict(os.environ if base is None else base)
     env.pop("PORT", None)
-    for key in ("AUTOCANN_INDOOR_PRIMARY", "AUTOCANN_INDOOR_WITNESS", "AUTOCANN_INDOOR_OBSERVERS"):
+    for key in ("AUTOCANN_INDOOR_PRIMARY", "AUTOCANN_INDOOR_WITNESS", "AUTOCANN_INDOOR_OBSERVERS",
+                "AUTOCANN_INDOOR_BACKUP"):
         env.pop(key, None)
     env.update({
         "AUTOCANN_REDIS_DB": str(check_redis_db(redis_db)),

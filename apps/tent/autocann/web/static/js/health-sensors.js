@@ -61,12 +61,17 @@ function sensorWhyHtml(sensor) {
 function sensorRowValues(sensor) {
     const look = SENSOR_STATES[sensor.state] || SENSOR_STATES.missing;
     const role = SENSOR_ROLES[sensor.role] || { label: sensor.role || '' };
+    // El respaldo controlando cambia el rol que importa: la fila tiene que
+    // decir quién manda ahora, no quién manda cuando todo anda.
+    let roleLabel = role.label;
+    if (sensor.standing_in) roleLabel = 'Respaldo, controla (corregido)';
+    else if (sensor.role === 'primary' && sensor.controls === false) roleLabel = 'Primario, no controla ahora';
     // Una lectura vieja se muestra apagada. Mostrar 21.6 °C en tono fuerte
     // cuando es de hace cuatro horas es, en sí mismo, decir algo falso.
     return {
         dot: look.dot,
         name: sensor.label || 'Sensor',
-        role: role.label,
+        role: roleLabel,
         temp: fmtNum(sensor.temperature, 1),
         hum: fmtNum(sensor.humidity, 1),
         age: formatAge(sensor.age_seconds),

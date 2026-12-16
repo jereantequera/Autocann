@@ -85,6 +85,10 @@ class IndoorSensors:
     primary: Optional[str] = None
     witness: Optional[str] = None
     observers: Tuple[str, ...] = ()
+    #: Takes control, corrected, while the primary has no fresh reading. It is
+    #: not a role of its own: the backup keeps whatever role it already has on
+    #: the dashboard (here `b` is also an observer).
+    backup: Optional[str] = None
 
     @property
     def primary_key(self) -> str:
@@ -93,6 +97,10 @@ class IndoorSensors:
     @property
     def witness_key(self) -> Optional[str]:
         return indoor_sensor_key(self.witness) if self.witness else None
+
+    @property
+    def backup_key(self) -> Optional[str]:
+        return indoor_sensor_key(self.backup) if self.backup else None
 
     def entries(self) -> Tuple[Tuple[str, Optional[str], str], ...]:
         """
@@ -148,6 +156,7 @@ def indoor_sensors_from_env() -> IndoorSensors:
         primary=_get_id("AUTOCANN_INDOOR_PRIMARY"),
         witness=_get_id("AUTOCANN_INDOOR_WITNESS"),
         observers=_get_ids("AUTOCANN_INDOOR_OBSERVERS"),
+        backup=_get_id("AUTOCANN_INDOOR_BACKUP"),
     )
     # A sensor listed twice would get two cards and, worse, two meanings: the
     # dashboard would show the same reading as both the thing control trusts and
@@ -166,5 +175,14 @@ def indoor_sensors_from_env() -> IndoorSensors:
     if sensors.witness and not sensors.primary:
         raise ValueError(
             "AUTOCANN_INDOOR_WITNESS needs AUTOCANN_INDOOR_PRIMARY set too"
+        )
+    if sensors.backup and sensors.backup == sensors.primary:
+        raise ValueError(
+            "AUTOCANN_INDOOR_BACKUP must differ from AUTOCANN_INDOOR_PRIMARY: "
+            "a sensor cannot stand in for itself"
+        )
+    if sensors.backup and not sensors.primary:
+        raise ValueError(
+            "AUTOCANN_INDOOR_BACKUP needs AUTOCANN_INDOOR_PRIMARY set too"
         )
     return sensors
