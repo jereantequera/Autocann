@@ -129,9 +129,13 @@ class IndoorReader:
         Read the primary and, when configured, the witness.
 
         Returns the primary; the witness only feeds the drift monitor.
+
+        The monitor runs even without a witness. Divergence needs the pair, but
+        the stuck and railed checks only need the primary's own history, and a
+        primary pinned at 100 % is exactly what an installation with a single
+        sensor most needs to hear about.
         """
         primary = self._read_esp32_indoor()
-        if self.indoor_sensors.witness_key is None:
-            return primary
-        self._record_drift(primary, self._read_witness())
+        witness = self._read_witness()  # (None, None) when there is no witness
+        self._record_drift(primary, witness)
         return primary

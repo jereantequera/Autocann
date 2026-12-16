@@ -266,7 +266,7 @@ def test_sustained_divergence_is_surfaced(paired, monkeypatch):
 
 
 def test_a_single_sensor_installation_reads_only_the_legacy_key(monkeypatch):
-    """Nothing changes until a witness is configured."""
+    """Only the legacy key is read until a witness is configured."""
     s = Sensors(use_esp32_indoor=True)
     monkeypatch.setattr(s, "_read_dht22", lambda *a, **k: (None, None))
 
@@ -275,7 +275,48 @@ def test_a_single_sensor_installation_reads_only_the_legacy_key(monkeypatch):
 
     s.read()
     assert keys == ["esp32_indoor"]
-    assert s.drift_report is None
+    # The stuck and railed checks run without a witness; divergence cannot.
+    assert s.drift_report is not None
+    assert not s.drift_report.diverged
+    assert s.drift_report.baseline is None
+
+
+@pytest.fixture
+def observed(monkeypatch):
+    """Production's layout: a controlling sensor and an observer, but no witness."""
+    from autocann.config import IndoorSensors
+
+    s = Sensors(use_esp32_indoor=True, indoor_sensors=IndoorSensors(primary="a", observers=("b",)))
+    monkeypatch.setattr(s, "_read_dht22", lambda *a, **k: (None, None))
+    return s
+
+
+def test_a_primary_pinned_at_100_is_flagged_without_a_witness(observed, monkeypatch):
+    """The 33 h at 100,0 % of December went unmarked because there was no witness."""
+    from autocann.control.drift import RAILED, STUCK, DriftConfig, DriftMonitor
+
+    observed.drift = DriftMonitor(DriftConfig(stuck_samples=10))
+    _serve(observed, monkeypatch, {"esp32_indoor:a": (29.1, 100.0)})
+    for _ in range(10):
+        data = observed.read()
+
+    report = observed.drift_report
+    assert report.suspects == ("primary",)
+    assert set(report.flags["primary"]) == {STUCK, RAILED}
+    # Flagging is all it does: the reading still drives control as before.
+    assert data["humidity"] == 100.0
+
+
+def test_a_healthy_primary_without_a_witness_is_ok(observed, monkeypatch):
+    from autocann.control.drift import DriftConfig, DriftMonitor
+
+    observed.drift = DriftMonitor(DriftConfig(stuck_samples=10))
+    for i in range(20):
+        wobble = 0.3 * (i % 4)
+        _serve(observed, monkeypatch, {"esp32_indoor:a": (24.0 + wobble, 60.0 + 2 * wobble)})
+        observed.read()
+
+    assert observed.drift_report.ok
 
 
 def test_a_corrupt_stored_baseline_does_not_stop_startup(paired, monkeypatch):
