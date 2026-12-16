@@ -107,6 +107,7 @@ def main(stage_override: Optional[str] = None, use_esp32_indoor: bool = True) ->
     relays.setup()
     sensors.load_calibration()
     sensors.load_drift_baseline()
+    sensors.load_backup_offset()
     sensors.init_indoor_dht22()
     # The outdoor sensor initialises itself inside its own thread, so a DHT22
     # that takes seconds to come up does not delay the first control decision.

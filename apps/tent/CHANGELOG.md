@@ -1,5 +1,27 @@
 # Changelog
 
+## El sensor B toma el control si se cae el A
+
+El 14/12 el sensor A estuvo 28 h sin leer y la carpa quedó en failsafe, con
+todo apagado, mientras el B seguía posteando.
+
+- **`AUTOCANN_INDOOR_BACKUP`** (por defecto `b` en `start_services.sh`): si el
+  primario no tiene lectura fresca, el lazo controla con el respaldo **menos la
+  diferencia aprendida** entre los dos. `b` está arriba de la lámpara y nunca se
+  usa crudo.
+- La diferencia se aprende mientras los dos leen bien (promedio móvil de
+  ~15 min por tiempo, pasos de 30 s como mucho, sin pares a más de 10 °C o
+  30 %), se guarda en Redis cada 5 min y se carga al arrancar. Hacen falta
+  100 pares antes de que `b` pueda controlar.
+- Cuando `a` vuelve, retoma el control. Sin diferencia aprendida, o con los dos
+  caídos, sigue el failsafe de siempre.
+- La web dice quién controla: en Sistema la fila de `b` pasa a "Respaldo,
+  controla (corregido)" y el titular lo nombra; el panel lo agrega a la línea
+  de estado. `indoor_source` vale `esp32_backup` y `sensor_status.backup` trae
+  sensor, activo, listo y diferencia.
+- **El sensor primario trabado se marca aunque no haya testigo** (#139): los
+  chequeos de valor congelado y pegado al 100 % ahora corren siempre.
+
 ## La última hora, en el panel
 
 Desde el home se veía cómo estaba la carpa ahora, pero no cómo había estado: la

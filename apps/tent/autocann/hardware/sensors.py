@@ -11,6 +11,7 @@ from time import monotonic
 from typing import Any, Dict, Optional
 
 from autocann.config import IndoorSensors
+from autocann.control.backup import BackupOffset
 from autocann.control.drift import DriftMonitor, DriftReport
 from autocann.control.humidity import MedianFilter
 from autocann.control.sampling import Calibration
@@ -45,6 +46,14 @@ class Sensors(DHT22Reader, IndoorReader, OutdoorReader):
         self.drift = DriftMonitor()
         #: Last verdict from the drift monitor, published for the dashboard.
         self.drift_report: Optional[DriftReport] = None
+        #: What the backup has to subtract to stand in for the primary.
+        self.backup_offset = BackupOffset()
+        #: Whether the last indoor reading came from the backup.
+        self.backup_active = False
+        self._backup_saved_at: Optional[float] = None
+        #: Redis key of the reading the loop is acting on, so the failsafe ages
+        #: the reading actually used and not the primary's empty one.
+        self._reading_key = self.indoor_sensors.primary_key
         self._dht_in: Any = None
         self._dht_out: Any = None
         self.indoor_temp = MedianFilter(5)
@@ -112,6 +121,18 @@ class Sensors(DHT22Reader, IndoorReader, OutdoorReader):
                 "baseline": _offset_dict(report.baseline),
                 "offset": _offset_dict(report.offset),
             }
+        if self.indoor_sensors.backup:
+            offset = self.backup_offset
+            status["backup"] = {
+                "sensor": self.indoor_sensors.backup,
+                "active": self.backup_active,
+                "ready": offset.ready,
+                "pairs": offset.pairs,
+                "offset": None if offset.temperature is None else {
+                    "temperature": round(offset.temperature, 2),
+                    "humidity": round(offset.humidity, 2),
+                },
+            }
         _set_redis("sensor_status", json.dumps(status))
 
     # -- public ------------------------------------------------------------
@@ -126,7 +147,7 @@ class Sensors(DHT22Reader, IndoorReader, OutdoorReader):
         if self.use_esp32_indoor:
             temperature, humidity = self._read_esp32_indoor_pair()
             if temperature is not None:
-                self.indoor_source = "esp32"
+                self.indoor_source = "esp32_backup" if self.backup_active else "esp32"
 
         if temperature is None or humidity is None:
             if self._dht_in is None and not self.use_esp32_indoor:
@@ -136,7 +157,7 @@ class Sensors(DHT22Reader, IndoorReader, OutdoorReader):
                 self.indoor_source = "dht22_local"
 
         if temperature is not None and humidity is not None:
-            self.last_reading_at = monotonic() - self._payload_ages.get(self.indoor_sensors.primary_key, 0.0)
+            self.last_reading_at = monotonic() - self._payload_ages.get(self._reading_key, 0.0)
 
         # Median-filter the indoor readings the control decision depends on.
         temperature = self.indoor_temp.push(temperature)

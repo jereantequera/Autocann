@@ -271,3 +271,18 @@ test('a silent node is told apart from a row with no state at all', () => {
     assert.equal(outputRowState({ name: 'humidity_up', state: null }, NOW, SILENT).text,
         'sin estado');
 });
+
+test('the status line says when the backup is the one in control', () => {
+    const health = {
+        loop: { state: 'running' },
+        sensors: [
+            { role: 'primary', controls: false, state: 'stale', label: 'Sensor A' },
+            { role: 'observer', controls: true, standing_in: true, state: 'posting', label: 'Sensor B' },
+        ],
+    };
+    const status = panelStatus(inRange, health, RUNNING, [], STAGES, NOW);
+    assert.equal(status.level, 'ok');
+    assert.match(status.text, /Controla Sensor B, corregido\.$/);
+    // Without a stand-in nothing is added.
+    assert.doesNotMatch(panelStatus(inRange, HEALTHY, RUNNING, [], STAGES, NOW).text, /Controla/);
+});

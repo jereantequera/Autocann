@@ -5,6 +5,7 @@ Indoor reading: the ESP32 over Redis (plus its witness for drift) or a local DHT
 from __future__ import annotations
 
 import json
+from time import monotonic
 from typing import Optional, Tuple
 
 from autocann.config import INDOOR_SENSOR_MAX_AGE_SECONDS
@@ -26,6 +27,15 @@ ESP32_MAX_AGE_SECONDS = INDOOR_SENSOR_MAX_AGE_SECONDS
 #: other dashboard keys would be re-learned from the drifted sensor and the
 #: detector would never fire.
 DRIFT_BASELINE_KEY = "indoor_drift_baseline"
+
+#: Redis key holding the learned backup-minus-primary difference. No TTL for the
+#: same reason as the drift baseline: after a restart the backup has to be able
+#: to stand in straight away, not after another hundred pairs.
+BACKUP_OFFSET_KEY = "indoor_backup_offset"
+
+#: How often the learned difference is written back. It moves slowly, and a
+#: write every cycle would be a Redis round trip every three seconds for nothing.
+BACKUP_SAVE_EVERY_SECONDS = 300.0
 
 
 class IndoorReader:
@@ -90,6 +100,55 @@ class IndoorReader:
             return None, None
         return self._read_esp32_key(key, "witness")
 
+    def _read_backup(self) -> Tuple[Optional[float], Optional[float]]:
+        """The stand-in reading, raw. Only ever used corrected, and only while
+        the primary has nothing fresh."""
+        key = self.indoor_sensors.backup_key
+        if key is None:
+            return None, None
+        return self._read_esp32_key(key, "backup")
+
+    # -- backup ------------------------------------------------------------
+
+    def load_backup_offset(self) -> None:
+        """Adopt the persisted difference, if there is one."""
+        if self.indoor_sensors.backup_key is None:
+            return
+        try:
+            raw = redis_client.get(BACKUP_OFFSET_KEY)
+            stored = json.loads(raw) if raw else None
+        except Exception as e:
+            print(f"⚠️ Could not read the backup offset: {e}")
+            return
+        if self.backup_offset.load(stored):
+            offset = self.backup_offset
+            print(f"🛟 Backup offset: {offset.temperature:+.2f}°C, {offset.humidity:+.2f}% "
+                  f"({self.indoor_sensors.backup} - {self.indoor_sensors.primary}, "
+                  f"{offset.pairs} pares)")
+
+    def _learn_backup(self, primary, backup) -> None:
+        """Learn the difference from a fresh pair and persist it now and then."""
+        now = monotonic()
+        if not self.backup_offset.update(None if None in primary else primary,
+                                         None if None in backup else backup, now):
+            return
+        if self._backup_saved_at is None or now - self._backup_saved_at >= BACKUP_SAVE_EVERY_SECONDS:
+            # No TTL: see BACKUP_OFFSET_KEY.
+            _set_redis(BACKUP_OFFSET_KEY, json.dumps(self.backup_offset.to_dict()), ttl=None)
+            self._backup_saved_at = now
+
+    def _use_backup(self, active: bool) -> None:
+        """Record who controls, and say so once when it changes."""
+        if active != self.backup_active:
+            if active:
+                offset = self.backup_offset
+                print(f"🛟 Sin lectura de {self.indoor_sensors.primary}: controla "
+                      f"{self.indoor_sensors.backup} corregido ({-offset.temperature:+.2f}°C, "
+                      f"{-offset.humidity:+.2f}%)")
+            else:
+                print(f"✅ {self.indoor_sensors.primary} volvió: retoma el control")
+        self.backup_active = active
+
     # -- drift -------------------------------------------------------------
 
     def load_drift_baseline(self) -> None:
@@ -126,7 +185,7 @@ class IndoorReader:
 
     def _read_esp32_indoor_pair(self) -> Tuple[Optional[float], Optional[float]]:
         """
-        Read the primary and, when configured, the witness.
+        Read the primary and, when configured, the witness and the backup.
 
         Returns the primary; the witness only feeds the drift monitor.
 
@@ -134,8 +193,26 @@ class IndoorReader:
         the stuck and railed checks only need the primary's own history, and a
         primary pinned at 100 % is exactly what an installation with a single
         sensor most needs to hear about.
+
+        When the primary has no fresh reading and the backup has learned its
+        difference to it, the backup's reading minus that difference is returned
+        instead. `_reading_key` says whose reading it was, so its age is the one
+        the failsafe measures. With neither, the primary's empty reading goes
+        back and the failsafe trips as it always has.
         """
         primary = self._read_esp32_indoor()
         witness = self._read_witness()  # (None, None) when there is no witness
         self._record_drift(primary, witness)
+        backup = self._read_backup()
+        self._learn_backup(primary, backup)
+
+        self._reading_key = self.indoor_sensors.primary_key
+        if None not in primary:
+            self._use_backup(False)
+            return primary
+        if None not in backup and self.backup_offset.ready:
+            self._reading_key = self.indoor_sensors.backup_key
+            self._use_backup(True)
+            return self.backup_offset.correct(backup)
+        self._use_backup(False)
         return primary

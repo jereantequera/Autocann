@@ -277,7 +277,8 @@ mantiene en el panel.
 > [!IMPORTANT]
 > **Esta carpa hoy NO tiene detección de deriva.** Producción corre con
 > `AUTOCANN_INDOOR_WITNESS` vacío y `AUTOCANN_INDOOR_OBSERVERS=b`, así que
-> `/api/health` informa `has_witness: false` y `drift: null`.
+> `/api/health` informa `has_witness: false` y `drift` sin divergencia: sólo
+> corren los chequeos del primario solo (valor congelado, pegado al tope).
 >
 > El motivo es físico y deliberado: `b` está **encima de la lámpara**, porque
 > interesa saber la temperatura ahí arriba, y no se va a mover. Eso lo
@@ -294,6 +295,35 @@ mantiene en el panel.
 
 Cada ESP32 postea con su `sensor_id` y cada lectura va a su propia clave
 (`esp32_indoor:a`, `esp32_indoor:b`).
+
+### Sensor de respaldo
+
+```bash
+AUTOCANN_INDOOR_BACKUP=b   # toma el control, corregido, si se cae el primario
+```
+
+`scripts/start_services.sh` lo pone en `b` por defecto; vacío
+(`AUTOCANN_INDOOR_BACKUP=`) lo apaga. Tiene que ser distinto del primario y
+necesita primario. No es un rol: `b` sigue siendo observador en el panel.
+
+`b` está encima de la lámpara, así que **nunca se usa crudo**
+(`autocann/control/backup.py`):
+
+- Mientras `a` y `b` tienen lectura fresca y plausible, el lazo aprende la
+  diferencia `b − a` de temperatura y humedad con un promedio móvil de ~15 min
+  pesado por tiempo. Cada paso cuenta como 30 s como mucho, y se descartan los
+  pares con más de 10 °C o 30 % de diferencia.
+- La diferencia se guarda en Redis (`indoor_backup_offset`, sin TTL, cada
+  5 min) y se carga al arrancar, así un reinicio no la pierde.
+- Si `a` no tiene lectura fresca y la diferencia ya juntó **100 pares**, el lazo
+  controla con `b` menos la diferencia (humedad acotada a 0–100). Sin diferencia
+  aprendida, `b` no se usa.
+- El failsafe mide la edad de la lectura que se usó. Si se caen los dos, apaga
+  todo como siempre.
+- Mientras controla `b`, `indoor_source` es `esp32_backup`, `sensor_status`
+  trae un bloque `backup` (`sensor`, `active`, `ready`, `offset`) y la web
+  dice qué sensor controla: en Sistema (rol de cada fila y titular) y al final
+  de la línea de estado del panel.
 
 **Qué detecta** (`autocann/control/drift.py`):
 

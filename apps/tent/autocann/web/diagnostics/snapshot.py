@@ -144,8 +144,13 @@ def indoor_entries(redis_client, sensors, now: int) -> List[Dict]:
     sensor that has never posted has no key, and that is exactly the sensor
     somebody needs to see on the screen.
     """
-    drift = (_json_get(redis_client, "sensor_status") or {}).get("drift") or {}
+    status = _json_get(redis_client, "sensor_status") or {}
+    drift = status.get("drift") or {}
     flags = drift.get("flags") or {}
+    # Who the loop is acting on right now. The backup standing in moves
+    # `controls` to it, so the panel judges the sensor that is really in charge.
+    backup = status.get("backup") or {}
+    standing_in = backup.get("sensor") if backup.get("active") else None
 
     entries = []
     for role, sensor_id, key in sensors.entries():
@@ -156,7 +161,8 @@ def indoor_entries(redis_client, sensors, now: int) -> List[Dict]:
             "sensor_id": sensor_id,
             "label": sensor_label(sensor_id),
             "redis_key": key,
-            "controls": role == PRIMARY,
+            "controls": (sensor_id == standing_in) if standing_in else role == PRIMARY,
+            "standing_in": standing_in is not None and sensor_id == standing_in,
             "temperature": None,
             "humidity": None,
             "vpd": None,
@@ -182,6 +188,9 @@ def indoor_entries(redis_client, sensors, now: int) -> List[Dict]:
                 "has_reading": True,
             })
         entry.update(sensor_verdict(entry))
+        if standing_in and role == PRIMARY and entry["level"] == "error":
+            # Still broken, but the tent is being controlled: the backup holds it.
+            entry["level"] = "warn"
         entries.append(entry)
 
     return entries
@@ -302,6 +311,7 @@ def health_snapshot(redis_client) -> Dict:
         "sensors": entries,
         "delta": indoor_delta(entries),
         "drift": status.get("drift"),
+        "backup": status.get("backup"),
         "outdoor": {
             "ok": outdoor.get("ok"),
             "error": outdoor.get("error"),

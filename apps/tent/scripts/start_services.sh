@@ -66,6 +66,9 @@ fi
 export AUTOCANN_INDOOR_PRIMARY="${AUTOCANN_INDOOR_PRIMARY:-a}"
 export AUTOCANN_INDOOR_WITNESS="${AUTOCANN_INDOOR_WITNESS:-}"
 export AUTOCANN_INDOOR_OBSERVERS="${AUTOCANN_INDOOR_OBSERVERS:-b}"
+# Toma el control, corregido, mientras el primario no tiene lectura fresca.
+# Sin ":" a propósito: vacía (AUTOCANN_INDOOR_BACKUP=) apaga el respaldo.
+export AUTOCANN_INDOOR_BACKUP="${AUTOCANN_INDOOR_BACKUP-b}"
 export AUTOCANN_RELAY_MODE="${AUTOCANN_RELAY_MODE:-remote}"
 export AUTOCANN_RELAY_NODE_NAME="${AUTOCANN_RELAY_NODE_NAME:-ESP32 relés (192.168.100.77)}"
 
@@ -102,5 +105,5 @@ fi
 
 # Sin argumento de etapa: usa la del cultivo activo en la base de datos.
 echo "▶️  Iniciando loop de control de VPD..."
-echo "    sensores: primario=$AUTOCANN_INDOOR_PRIMARY testigo=${AUTOCANN_INDOOR_WITNESS:-(ninguno)} observadores=${AUTOCANN_INDOOR_OBSERVERS:-(ninguno)} · relés: $AUTOCANN_RELAY_MODE ($AUTOCANN_RELAY_NODE_NAME)"
+echo "    sensores: primario=$AUTOCANN_INDOOR_PRIMARY testigo=${AUTOCANN_INDOOR_WITNESS:-(ninguno)} observadores=${AUTOCANN_INDOOR_OBSERVERS:-(ninguno)} respaldo=${AUTOCANN_INDOOR_BACKUP:-(ninguno)} · relés: $AUTOCANN_RELAY_MODE ($AUTOCANN_RELAY_NODE_NAME)"
 exec uv run python -u -m autocann.cli.vpd >> "logs/vpd_$FECHA.log" 2>&1

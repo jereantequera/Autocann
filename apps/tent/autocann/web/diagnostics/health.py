@@ -325,8 +325,16 @@ def overall_verdict(sensors: List[Dict], loop: Dict, history: Dict,
         headline, detail = relay_node["headline"], relay_node["detail"]
     elif primary_broken:
         sensor = primary_broken[0]
-        headline = f"{sensor['label']} (el que controla) no está posteando"
-        detail = f"{sensor['state_detail']} {sensor.get('action') or ''}".strip()
+        stand_in = next((s for s in sensors if s.get("standing_in")), None)
+        if stand_in is not None:
+            headline = (f"{sensor['label']} no está posteando: controla "
+                        f"{stand_in['label']}, corregido")
+            detail = (f"{sensor['state_detail']} Mientras tanto el lazo usa "
+                      f"{stand_in['label']} menos la diferencia aprendida entre los dos. "
+                      f"{sensor.get('action') or ''}").strip()
+        else:
+            headline = f"{sensor['label']} (el que controla) no está posteando"
+            detail = f"{sensor['state_detail']} {sensor.get('action') or ''}".strip()
     elif history["state"] == "stalled":
         headline, detail = "No se está guardando el histórico", history["detail"]
     elif broken:
