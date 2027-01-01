@@ -1,5 +1,21 @@
 # Changelog
 
+## La carpa en el celular: `/m`
+
+El registro de riegos quedó vacío todo el cultivo: anotar uno pedía abrir el
+panel de escritorio y recorrer un formulario armado alrededor del plan de
+nutrientes. `/m` es una página de una columna para el teléfono:
+
+- **Cómo está la carpa, en una frase**: en rango, o húmeda/seca y por cuántos
+  puntos; qué está haciendo el control; humedad, temperatura y VPD de hoja.
+  Si el dato tiene más de 2 minutos, lo dice.
+- **"Anotar riego"** abre una hoja con todo precargado (los litros del último
+  riego, las dosis del plan de la semana ya escaladas): hoy, ayer o anteayer;
+  lo del plan o sólo agua; pH, EC y nota opcionales. Se deshace desde el aviso.
+- **Las últimas 24 h** de humedad, con la franja objetivo, y de temperatura.
+- **Se instala** desde "Agregar a la pantalla de inicio" (manifest + íconos).
+- **Sin alertas**, a propósito: la página dice el estado y no avisa nada.
+
 ## El sensor B toma el control si se cae el A
 
 El 14/12 el sensor A estuvo 28 h sin leer y la carpa quedó en failsafe, con
