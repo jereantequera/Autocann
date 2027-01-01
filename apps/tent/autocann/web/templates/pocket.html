@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{{ tent_name }}</title>
+    <meta name="theme-color" content="#121412">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="{{ tent_name }}">
+    <!--
+         Plain HTTP on the LAN is not a secure context, so there is no service
+         worker here and no offline mode. The manifest alone is enough for
+         "Agregar a la pantalla de inicio" to open this page full screen.
+    -->
+    <link rel="manifest" href="{{ url_for('static', filename='pocket.webmanifest') }}?v={{ asset_version }}">
+    <link rel="icon" href="{{ url_for('static', filename='img/pocket-192.png') }}?v={{ asset_version }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pocket-192.png') }}?v={{ asset_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}?v={{ asset_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pocket.css') }}?v={{ asset_version }}">
+</head>
+<body class="pk">
+<main class="pk-main">
+    <header class="pk-head">
+        <div>
+            <h1 class="pk-tent">{{ tent_name }}</h1>
+            <p class="pk-grow" id="pk-grow">&nbsp;</p>
+        </div>
+        <a class="pk-link" href="/">Panel completo</a>
+    </header>
+
+    <!-- Ahora: one sentence, then the three numbers it is made of. -->
+    <section class="pk-card pk-now" aria-labelledby="pk-verdict">
+        <p class="pk-verdict" id="pk-verdict" data-tone="idle">Leyendo la carpa…</p>
+        <p class="pk-doing" id="pk-doing"></p>
+        <div class="pk-nums">
+            <div class="pk-num"><span class="pk-num__label">Humedad</span><b id="pk-rh">--</b><small id="pk-rh-band">&nbsp;</small></div>
+            <div class="pk-num"><span class="pk-num__label">Temperatura</span><b id="pk-t">--</b><small id="pk-t-out">&nbsp;</small></div>
+            <div class="pk-num"><span class="pk-num__label">VPD hoja</span><b id="pk-vpd">--</b><small id="pk-vpd-band">&nbsp;</small></div>
+        </div>
+        <p class="pk-age" id="pk-age"></p>
+    </section>
+
+    <!-- Riego: when was the last one, and the button that logs the next. -->
+    <section class="pk-card pk-water" aria-labelledby="pk-water-title">
+        <h2 class="pk-h2" id="pk-water-title">Riego</h2>
+        <p class="pk-last" id="pk-last">&nbsp;</p>
+        <p class="pk-plan" id="pk-plan">&nbsp;</p>
+        <button type="button" class="pk-btn pk-btn--big" id="pk-open-water">Anotar riego</button>
+        <ol class="pk-history" id="pk-history"></ol>
+    </section>
+
+    <!-- The last 24 hours, drawn by hand: a sparkline does not need Chart.js. -->
+    <section class="pk-card" aria-labelledby="pk-day-title">
+        <h2 class="pk-h2" id="pk-day-title">Últimas 24 horas</h2>
+        <div class="pk-spark" id="pk-spark-rh"></div>
+        <div class="pk-spark" id="pk-spark-t"></div>
+        <p class="pk-age" id="pk-day-note"></p>
+    </section>
+</main>
+
+<!-- The watering sheet. A <dialog> so the back gesture and Esc close it. -->
+<dialog class="pk-sheet" id="pk-sheet" aria-labelledby="pk-sheet-title">
+    <form method="dialog" class="pk-form" id="pk-form">
+        <div class="pk-sheet__head">
+            <h2 class="pk-h2" id="pk-sheet-title">Anotar riego</h2>
+            <button type="submit" value="cancel" class="pk-x" aria-label="Cerrar">×</button>
+        </div>
+
+        <fieldset class="pk-field">
+            <legend>¿Cuándo?</legend>
+            <div class="pk-chips" role="radiogroup">
+                <label class="pk-chip"><input type="radio" name="when" value="0" checked><span>Hoy</span></label>
+                <label class="pk-chip"><input type="radio" name="when" value="1"><span>Ayer</span></label>
+                <label class="pk-chip"><input type="radio" name="when" value="2"><span>Anteayer</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pk-field">
+            <legend>Litros</legend>
+            <div class="pk-stepper">
+                <button type="button" class="pk-step" data-step="-0.5" aria-label="Medio litro menos">−</button>
+                <input type="number" id="pk-litres" inputmode="decimal" min="0.1" step="0.1" value="1" aria-label="Litros">
+                <button type="button" class="pk-step" data-step="0.5" aria-label="Medio litro más">+</button>
+            </div>
+        </fieldset>
+
+        <fieldset class="pk-field">
+            <legend>¿Qué llevó?</legend>
+            <div class="pk-chips" role="radiogroup">
+                <label class="pk-chip"><input type="radio" name="what" value="plan" checked><span>Lo del plan</span></label>
+                <label class="pk-chip"><input type="radio" name="what" value="water"><span>Sólo agua</span></label>
+            </div>
+            <ul class="pk-doses" id="pk-doses"></ul>
+        </fieldset>
+
+        <details class="pk-more">
+            <summary>pH, EC y nota (opcional)</summary>
+            <div class="pk-pair">
+                <label>pH <input type="number" id="pk-ph" inputmode="decimal" step="0.1" min="3" max="9" placeholder="6,2"></label>
+                <label>EC <input type="number" id="pk-ec" inputmode="decimal" step="0.1" min="0" max="5" placeholder="1,6"></label>
+            </div>
+            <label class="pk-note">Nota <input type="text" id="pk-notes" maxlength="200" placeholder="Algo que quieras acordarte"></label>
+        </details>
+
+        <p class="pk-error" id="pk-error" hidden></p>
+        <button type="button" class="pk-btn pk-btn--big" id="pk-save">Guardar riego</button>
+    </form>
+</dialog>
+
+<div class="pk-toast" id="pk-toast" role="status" hidden>
+    <span id="pk-toast-text"></span>
+    <button type="button" class="pk-toast__undo" id="pk-undo">Deshacer</button>
+</div>
+
+<script type="module" src="{{ url_for('static', filename='js/pocket.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

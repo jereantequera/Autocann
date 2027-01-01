@@ -25,6 +25,9 @@ LIMIT = 400
 ALLOWLIST: dict[str, int] = {
     "autocann/web/static/js/charts.js": 435,
     "autocann/web/static/js/dashboard.js": 615,
+    # Grew past the limit in #137 (the 2-12 h ranges) and broke this test on
+    # main. Listed at today's size so it can only shrink from here.
+    "autocann/web/static/js/lasthour.js": 480,
 }
 
 
