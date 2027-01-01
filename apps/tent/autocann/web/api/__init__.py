@@ -15,6 +15,7 @@ from autocann.web.api.grows import bp as grows_bp
 from autocann.web.api.history import bp as history_bp
 from autocann.web.api.logbook import bp as logbook_bp
 from autocann.web.api.outputs import bp as outputs_bp
+from autocann.web.api.pocket import bp as pocket_bp
 from autocann.web.api.profiles import bp as profiles_bp
 from autocann.web.api.remote import bp as remote_bp
 from autocann.web.api.sensors import bp as sensors_bp
@@ -36,4 +37,5 @@ ALL_BLUEPRINTS = (
     feeding_bp,
     profiles_bp,
     tents_bp,
+    pocket_bp,
 )

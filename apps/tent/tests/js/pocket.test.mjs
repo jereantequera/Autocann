@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    ageNote, daysSince, dayWord, doseLine, isoDate, itemsFor, lastWatering, planLine, verdict,
+} from '../../autocann/web/static/js/pocket-format.js';
+
+const NOW = new Date(2027, 0, 10, 12, 0, 0);
+
+test('verdict says how far above the band the tent is', () => {
+    const v = verdict({ humidity: 64.3, humidity_band: [46.8, 55.8] });
+    assert.equal(v.tone, 'warn');
+    assert.equal(v.text, 'Húmeda: 8,5 puntos arriba');
+});
+
+test('verdict is in range inside the band and within half a point of it', () => {
+    assert.equal(verdict({ humidity: 50, humidity_band: [46.8, 55.8] }).tone, 'ok');
+    assert.equal(verdict({ humidity: 56.2, humidity_band: [46.8, 55.8] }).tone, 'ok');
+});
+
+test('verdict says dry below the band, and admits having no data', () => {
+    assert.equal(verdict({ humidity: 40, humidity_band: [46.8, 55.8] }).text, 'Seca: 6,8 puntos abajo');
+    assert.equal(verdict(null).tone, 'idle');
+});
+
+test('a fresh reading gets no caption, a stale one says how old', () => {
+    const t = NOW.getTime() / 1000;
+    assert.equal(ageNote({ timestamp: t - 5 }, t), '');
+    assert.match(ageNote({ timestamp: t - 600 }, t), /hace 10 min/);
+});
+
+test('dates are local calendar days', () => {
+    assert.equal(isoDate(NOW), '2027-01-10');
+    assert.equal(isoDate(NOW, 1), '2027-01-09');
+    assert.equal(isoDate(new Date(2027, 0, 1, 0, 30), 1), '2026-12-31');
+    assert.equal(daysSince('2027-01-07', NOW), 3);
+    assert.equal(dayWord('2027-01-10', NOW), 'hoy');
+    assert.equal(dayWord('2027-01-09', NOW), 'ayer');
+    assert.match(dayWord('2027-01-07', NOW), /^hace 3 días \(el /);
+});
+
+test('the last watering, or the nudge when there is none', () => {
+    assert.equal(lastWatering([], NOW), 'Todavía no anotaste ningún riego en este cultivo.');
+    const text = lastWatering([{ date: '2027-01-09', litres: 10, items: [{}, {}], ph: 6.2, ec: null }], NOW);
+    assert.equal(text, 'Último riego: ayer · 10 L con 2 productos · pH 6,2');
+});
+
+test('plan line, dose line and the items stored', () => {
+    const today = { week: 1, weeks_in_stage: 8, water_only: null,
+        items: [{ product_id: 1, name: 'Grow', unit: 'ml/L', dose: 4 }] };
+    assert.equal(planLine(today), 'Esta semana (1 de 8) el plan lleva 1 producto.');
+    assert.equal(planLine({ ...today, water_only: 'flush' }), 'Esta semana el plan dice sólo agua.');
+    assert.equal(doseLine(today.items[0], 2.5), '4 ml/L → 10 ml');
+    assert.deepEqual(itemsFor('plan', today), [
+        { product_id: 1, name: 'Grow', unit: 'ml/L', dose: 4, on_plan: true },
+    ]);
+    assert.deepEqual(itemsFor('water', today), []);
+    assert.deepEqual(itemsFor('plan', { ...today, water_only: 'flush' }), []);
+});

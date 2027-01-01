@@ -232,8 +232,9 @@ def _page_html() -> str:
 #: Templates that are pages in their own right rather than partials. The PIN
 #: screen is the second one: it cannot be a modal over the dashboard, because
 #: the dashboard fires a dozen requests the moment it loads and every one of
-#: them would answer 401 behind the dialog.
-ENTRY_POINTS = ("index.html", "login.html")
+#: them would answer 401 behind the dialog. The phone view at /m is the third:
+#: one column, its own sheet, none of the dashboard's partials.
+ENTRY_POINTS = ("index.html", "login.html", "pocket.html")
 
 
 def test_every_template_is_reachable_from_a_page():
