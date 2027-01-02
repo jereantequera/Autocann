@@ -90,6 +90,10 @@ def register_diagnostics(app, redis_client) -> None:
             sensors.append({
                 "id": sensor_id,
                 "pin": _as_int(item.get("pin")),
+                # Firmware 2027.01.01 on: a slot is a DHT22 on a GPIO or an
+                # SHT3x on the I2C bus at `addr`. Older nodes send neither.
+                "kind": item.get("kind") if item.get("kind") in ("dht22", "sht3x") else None,
+                "addr": _as_int(item.get("addr")),
                 "reads_ok": _as_int(item.get("reads_ok"), 0),
                 "reads_failed": _as_int(item.get("reads_failed"), 0),
                 "consecutive_failed": _as_int(item.get("consecutive_failed"), 0),

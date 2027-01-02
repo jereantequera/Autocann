@@ -1,5 +1,26 @@
 # Changelog
 
+## El nodo de sensores lee SHT30 / SHT31
+
+Para el sensor nuevo. El firmware `2027.01.01` de `sensor_node` acepta, por
+cada entrada de `SENSORS`, un DHT22 en un GPIO o un SHT3x en el bus I2C
+(GPIO 21/22, 50 kHz, dirección 0x44 o 0x45):
+
+- **Driver propio, sin librería**: medición single shot sin clock stretching,
+  CRC de cada valor (una lectura con un bit corrido se descarta, no se postea),
+  reset por software al arrancar.
+- **Si se traba**, la misma racha de 10 fallas que destraba un DHT22 libera el
+  bus con nueve pulsos de reloj y un STOP, y resetea el sensor; con `powerPin`
+  además le corta la energía con SDA y SCL en bajo.
+- **El reporte dice el tipo**: `kind` y `addr` por sensor. En Sistema se ve
+  `SHT3x · I2C 0x44` en vez de `GPIO n`, y si no contesta el aviso apunta al
+  cable I2C, no al DHT22.
+- Compilado con arduino-cli (core esp32 4.0.0, NodeMCU-32S) en las dos
+  configuraciones: la de hoy y la del SHT31 como primario.
+- HARDWARE.md explica el cableado, por qué el ESP32 tiene que quedar cerca del
+  sensor (los BME280 de 2025 fallaron por el largo del cable) y el rol
+  propuesto: SHT31 primario `a`, el DHT22 viejo al lado como testigo `c`.
+
 ## La carpa en el celular: `/m`
 
 El registro de riegos quedó vacío todo el cultivo: anotar uno pedía abrir el

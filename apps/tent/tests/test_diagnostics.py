@@ -429,6 +429,16 @@ def test_a_node_that_answers_with_a_failing_sensor_is_not_simply_online():
     assert verdict["level"] == "warn"
 
 
+def test_a_failing_sht3x_points_at_the_i2c_cable_not_at_the_dht22():
+    now = _now()
+    verdict = node_verdict(
+        {"received_at": now, "sensors": [{"id": "a", "kind": "sht3x", "addr": 68,
+                                          "consecutive_failed": 5}]}, now)
+    assert verdict["state"] == "degraded"
+    assert "I2C" in verdict["detail"]
+    assert "DHT22" not in verdict["detail"]
+
+
 def test_a_node_that_went_quiet_is_an_error():
     now = _now()
     assert node_verdict({"received_at": now - 600, "sensors": []}, now)["state"] == "silent"
@@ -538,6 +548,22 @@ def test_a_node_report_is_stored_and_read_back(client):
     assert log["status"]["firmware"] == "2026.10.12"
     assert log["status"]["state"] == "online"
     assert log["nodes"] == ["sensores"]
+
+
+def test_a_node_report_keeps_the_kind_and_i2c_address_of_each_sensor(client):
+    client.post("/api/node/log", json={
+        "node": "sensores",
+        "uptime_ms": 65_000,
+        "sensors": [
+            {"id": "a", "kind": "sht3x", "pin": 21, "addr": 68, "reads_ok": 10},
+            {"id": "b", "kind": "dht22", "pin": 33, "reads_ok": 10},
+            {"id": "c", "kind": "bogus", "pin": 32, "reads_ok": 10},
+        ],
+    })
+    sensors = client.get("/api/node/log?node=sensores").get_json()["status"]["sensors"]
+    assert [(s["id"], s["kind"], s["addr"]) for s in sensors] == [
+        ("a", "sht3x", 68), ("b", "dht22", None), ("c", None, None),
+    ]
 
 
 def test_the_log_accumulates_across_reports(client):

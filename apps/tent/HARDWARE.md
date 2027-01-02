@@ -258,6 +258,55 @@ con cómo se capturaron y las trampas que tiene medirlos.
   UV — la falla que se llevó el juego de sensores anterior — no tiene
   vigilancia. Lo que la devuelve es el tercer DHT22, no borrar una clave.
 
+## El SHT30 / SHT31 (enero 2027)
+
+El firmware del nodo de sensores (`2027.01.01`) lee un SHT30 o SHT31 por I2C
+además de los DHT22: cada entrada de `SENSORS` en `sensor_node.ino` dice su
+tipo. No hace falta ninguna librería nueva; el driver está en el mismo `.ino`,
+chequea el CRC de cada valor y, si el bus se traba, lo libera con nueve pulsos
+de reloj y un reset por software del sensor.
+
+**Lo que ya se probó y no anduvo.** En 2025 hubo dos BME280 por I2C colgados
+directo de la Raspberry (0x76 adentro, 0x77 afuera). Del 27 al 29/12/2025 se
+agregó recuperación del bus, se bajó el I2C a 50 kHz
+(`dtparam=i2c_arm_baudrate=50000`, que sigue en `/boot/firmware/config.txt`) y
+al final se volvió al DHT22. El problema era el cable largo, no el sensor. El
+SHT31 tiene el mismo bus, así que la regla es la misma:
+
+- **El ESP32 cerca del sensor**, idealmente a menos de 50 cm de cable. Si el
+  nodo está lejos, conviene mover el nodo, no alargar el I2C.
+- **SDA y SCL trenzados cada uno con un GND** y lejos de los cables de 220 V.
+- **Alimentado de 3V3**, nunca de 5 V.
+- El bus va a **50 kHz** en el firmware. Si el cable igual es largo, pull-ups
+  de 4,7 k o 2,2 k de SDA y SCL a 3V3, además de los del breakout.
+
+**Cableado:** VIN → 3V3, GND → GND, SDA → GPIO 21, SCL → GPIO 22, ADDR a GND
+(dirección 0x44).
+
+**Dónde y con qué rol.** La propuesta es que el SHT31 sea el **primario `a`**,
+a la sombra y a la altura de las plantas, y que el DHT22 que hoy es `a` quede
+pegado a él como **testigo `c`**. Dos sensores en el mismo aire es lo que
+devuelve la detección de deriva, que la carpa no tiene desde que `b` quedó
+arriba de la lámpara. En `sensor_node.ino` queda:
+
+```cpp
+static SensorSpec SENSORS[] = {
+  { "a", KIND_SHT3X, 0x44, -1 },  // primario: SHT31
+  { "b", KIND_DHT22, 33, -1 },    // observador: arriba de la lámpara
+  { "c", KIND_DHT22, 32, -1 },    // testigo: el DHT22 viejo, al lado de 'a'
+};
+```
+
+y en la Raspberry, `AUTOCANN_INDOOR_WITNESS=c` en `scripts/start_services.sh`.
+En Sistema, cada sensor dice si es `GPIO n` o `SHT3x · I2C 0x44`, y si el SHT3x
+no contesta el aviso apunta al cable I2C en vez de al DHT22.
+
+**Calefactor.** El SHT3x trae un calefactor interno que sirve para secarlo
+cuando queda saturado (la carpa pasó horas al 100 % en diciembre). El firmware
+no lo usa todavía: prenderlo falsea la lectura un rato y habría que dejar de
+postear mientras tanto, y el lazo entra en failsafe a los 60 s sin dato. Queda
+para cuando se vea si hace falta.
+
 ## El diagnóstico
 
 Tres cosas del diseño actual generan la mayoría de los problemas:
