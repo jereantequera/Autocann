@@ -27,6 +27,15 @@ def test_the_manifest_is_json_with_the_right_type_and_existing_icons(client):
         assert client.get(icon["src"]).status_code == 200, icon["src"]
 
 
+def test_the_phone_view_is_revalidated_so_a_deploy_shows_up(client):
+    assert client.get("/m").headers["Cache-Control"] == "no-cache"
+
+
+def test_the_phone_view_has_the_outside_card(client):
+    page = client.get("/m").get_data(as_text=True)
+    assert "Afuera de la carpa" in page and 'id="pk-out-note"' in page
+
+
 def test_the_phone_view_carries_no_alerts(client):
     # The whole point of the page: it states, it never reaches out.
     page = client.get("/m").get_data(as_text=True)

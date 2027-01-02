@@ -151,6 +151,47 @@ export function itemsFor(what, today) {
 }
 
 // ---------------------------------------------------------------------------
+// Outside the tent
+// ---------------------------------------------------------------------------
+
+/**
+ * Grams of water per cubic metre of air. Relative humidity cannot compare two
+ * air masses at different temperatures; this can, and it is what decides
+ * whether swapping tent air for room air dries the tent.
+ */
+export function absoluteHumidity(t, rh) {
+    const saturation = 6.112 * Math.exp((17.67 * t) / (t + 243.5));
+    return (saturation * rh * 2.1674) / (273.15 + t);
+}
+
+const known = v => v !== null && v !== undefined && !Number.isNaN(v);
+
+/** "+3,2 °C adentro" — how the inside compares, signed from the inside. */
+export function signedDiff(inside, outside, unit) {
+    if (!known(inside) || !known(outside)) return '';
+    const d = inside - outside;
+    if (Math.abs(d) < 0.05) return 'igual que adentro';
+    return `adentro ${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}${unit}`;
+}
+
+/**
+ * Whether the room air can dry the tent, in one sentence. Compared in g/m³,
+ * with a 1 g/m³ margin so a near tie is called a tie.
+ */
+export function outsideNote(current) {
+    if (!current || !known(current.outside_temperature) || !known(current.outside_humidity)) {
+        return 'Sin datos del sensor de afuera.';
+    }
+    if (!known(current.temperature) || !known(current.humidity)) return '';
+    const inside = absoluteHumidity(current.temperature, current.humidity);
+    const outside = absoluteHumidity(current.outside_temperature, current.outside_humidity);
+    const both = `(${fmt(outside)} contra ${fmt(inside)} g/m³ adentro)`;
+    if (outside < inside - 1) return `El aire de afuera tiene menos agua ${both}: sacar aire de la carpa baja la humedad.`;
+    if (outside > inside + 1) return `El aire de afuera tiene más agua ${both}: ventilar no baja la humedad, la sube.`;
+    return `El aire de afuera tiene casi la misma agua ${both}: ventilar casi no cambia la humedad.`;
+}
+
+// ---------------------------------------------------------------------------
 // Projected waterings
 // ---------------------------------------------------------------------------
 

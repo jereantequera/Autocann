@@ -5,7 +5,8 @@
  */
 
 import {
-    ageNote, compactDate, doing, fmt, fmtVpd, lastWatering, planLine, verdict, wateringSummary,
+    ageNote, compactDate, doing, fmt, fmtVpd, lastWatering, outsideNote, planLine, signedDiff,
+    verdict, wateringSummary,
 } from './pocket-format.js';
 import { sparkline } from './pocket-spark.js';
 import { setupWatering } from './pocket-water.js';
@@ -61,10 +62,20 @@ function renderNow() {
     setReading('pk-rh', current.humidity, '%');
     setText('pk-rh-band', band.length ? `objetivo ${fmt(band[0])}–${fmt(band[1])} %` : '');
     setReading('pk-t', current.temperature, '°C');
-    setText('pk-t-out', known(current.outside_temperature)
-        ? `pieza ${fmt(current.outside_temperature)} °C · ${fmt(current.outside_humidity)} %` : '');
+    renderOutside();
     setReading('pk-vpd', current.leaf_vpd, 'kPa', fmtVpd);
     setText('pk-vpd-band', current.vpd_in_range ? 'en su banda' : 'fuera de su banda');
+}
+
+function renderOutside() {
+    const out = current || {};
+    if (known(out.outside_humidity)) setReading('pk-out-rh', out.outside_humidity, '%');
+    else setText('pk-out-rh', '--');
+    if (known(out.outside_temperature)) setReading('pk-out-t', out.outside_temperature, '°C');
+    else setText('pk-out-t', '--');
+    setText('pk-out-rh-diff', signedDiff(out.humidity, out.outside_humidity, ' pts'));
+    setText('pk-out-t-diff', signedDiff(out.temperature, out.outside_temperature, ' °C'));
+    setText('pk-out-note', outsideNote(current));
 }
 
 async function refreshNow() {
@@ -120,10 +131,17 @@ async function refreshDay() {
     const rows = history?.data || [];
     const rh = rows.map(r => ({ t: r.timestamp, v: r.gap ? null : r.humidity }));
     const t = rows.map(r => ({ t: r.timestamp, v: r.gap ? null : r.temperature }));
+    const rhOut = rows.map(r => ({ t: r.timestamp, v: r.gap ? null : r.outside_humidity }));
+    const tOut = rows.map(r => ({ t: r.timestamp, v: r.gap ? null : r.outside_temperature }));
     const band = current?.humidity_band || null;
-    $('pk-spark-rh').innerHTML = sparkline(rh, { band, unit: ' %', label: 'Humedad', color: 'var(--data-water)' });
-    $('pk-spark-t').innerHTML = sparkline(t, { unit: ' °C', label: 'Temperatura', color: 'var(--data-temp)' });
-    setText('pk-day-note', band ? 'La franja es el objetivo de humedad de la etapa.' : '');
+    $('pk-spark-rh').innerHTML = sparkline(rh, {
+        band, unit: ' %', label: 'Humedad', color: 'var(--data-water)', ref: rhOut });
+    $('pk-spark-t').innerHTML = sparkline(t, {
+        unit: ' °C', label: 'Temperatura', color: 'var(--data-temp)', ref: tOut });
+    setText('pk-day-note', [
+        'La línea punteada gris es afuera de la carpa.',
+        band ? 'La franja es el objetivo de humedad de la etapa.' : '',
+    ].filter(Boolean).join(' '));
 }
 
 async function refreshAll() {
