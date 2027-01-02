@@ -5,14 +5,20 @@
  * from this week's plan — so the usual case is open, Guardar. A saved
  * watering can be taken back for a few seconds from the toast, which is
  * cheaper than asking "¿seguro?" before every save.
+ *
+ * The sheet opens from two places: "Anotar otro riego", pre-filled from this
+ * week's plan, and a projected watering's "Cambiar algo", pre-filled from that
+ * watering (its date, litres and doses). A projected watering confirmed as is
+ * skips the sheet and goes straight through postWatering().
  */
 
-import { doseLine, fmt, isoDate, itemsFor } from './pocket-format.js';
+import { daysSince, doseLine, fmt, isoDate, itemsFor, shortDate } from './pocket-format.js';
 
 const $ = id => document.getElementById(id);
 const UNDO_MS = 8000;
 
-let today = null;
+let today = null;      // what the sheet is pre-filled from: litres, items, water_only
+let customDate = null; // a date further back than anteayer, when one was handed in
 let onSaved = () => {};
 let undoTimer = null;
 
@@ -20,11 +26,7 @@ export function setupWatering({ getToday, saved }) {
     onSaved = saved;
     const sheet = $('pk-sheet');
 
-    $('pk-open-water').addEventListener('click', () => {
-        today = getToday();
-        prefill();
-        sheet.showModal();
-    });
+    $('pk-open-water').addEventListener('click', () => openSheet(getToday()));
 
     document.querySelectorAll('.pk-step').forEach(button => {
         button.addEventListener('click', () => {
@@ -40,14 +42,36 @@ export function setupWatering({ getToday, saved }) {
     $('pk-undo').addEventListener('click', undo);
 }
 
-function prefill() {
+/**
+ * Open the sheet pre-filled from `source`: litres, items and water_only, as
+ * /api/feeding/today and each projected watering both carry them, and an
+ * optional `date` (YYYY-MM-DD) for a watering that was not today.
+ */
+export function openSheet(source) {
+    today = source;
     $('pk-error').hidden = true;
     $('pk-litres').value = String(today?.litres ?? 1);
     const planHasItems = today && !today.water_only && (today.items || []).length;
     document.querySelector(`input[name=what][value=${planHasItems ? 'plan' : 'water'}]`).checked = true;
-    document.querySelector('input[name=when][value="0"]').checked = true;
     for (const id of ['pk-ph', 'pk-ec', 'pk-notes']) $(id).value = '';
+    selectDate(source?.date);
     renderDoses();
+    $('pk-sheet').showModal();
+}
+
+function selectDate(date) {
+    const custom = $('pk-when-custom');
+    customDate = null;
+    custom.hidden = true;
+    const back = date ? daysSince(date, new Date()) : 0;
+    if (back >= 0 && back <= 2) {
+        document.querySelector(`input[name=when][value="${back}"]`).checked = true;
+        return;
+    }
+    customDate = date;
+    $('pk-when-custom-label').textContent = shortDate(date, new Date());
+    custom.hidden = false;
+    custom.querySelector('input').checked = true;
 }
 
 function what() {
@@ -81,11 +105,11 @@ async function save() {
     const litres = Number($('pk-litres').value.replace(',', '.'));
     if (!(litres > 0)) return showError('Poné cuántos litros regaste.');
 
-    const daysAgo = Number(document.querySelector('input[name=when]:checked').value);
+    const when = document.querySelector('input[name=when]:checked').value;
     const body = {
         litres,
         items: itemsFor(what(), today),
-        date: isoDate(new Date(), daysAgo),
+        date: when === 'custom' && customDate ? customDate : isoDate(new Date(), Number(when)),
         ph: numberOrNull('pk-ph'),
         ec: numberOrNull('pk-ec'),
         notes: $('pk-notes').value.trim(),
@@ -94,21 +118,27 @@ async function save() {
     const button = $('pk-save');
     button.disabled = true;
     try {
-        const response = await fetch('/api/irrigations', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `El servidor contestó ${response.status}`);
+        await postWatering(body);
         $('pk-sheet').close();
-        toast(`Riego anotado: ${fmt(litres)} L`, data.irrigation_id);
-        onSaved();
     } catch (e) {
         showError(`No se pudo guardar: ${e.message}`);
     } finally {
         button.disabled = false;
     }
+}
+
+/** Store a watering, announce it with the undo toast, and refresh. Throws on failure. */
+export async function postWatering(body) {
+    const response = await fetch('/api/irrigations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `El servidor contestó ${response.status}`);
+    toast(`Riego anotado: ${fmt(body.litres)} L`, data.irrigation_id);
+    onSaved();
+    return data.irrigation_id;
 }
 
 function showError(text) {

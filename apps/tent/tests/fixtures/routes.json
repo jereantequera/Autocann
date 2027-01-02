@@ -150,6 +150,24 @@
     ]
   },
   {
+    "rule": "/api/irrigation-plan",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
+    "rule": "/api/irrigation-schedule",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
+    "rule": "/api/irrigation-schedule",
+    "methods": [
+      "PUT"
+    ]
+  },
+  {
     "rule": "/api/irrigations",
     "methods": [
       "GET"

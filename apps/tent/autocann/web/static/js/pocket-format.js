@@ -6,6 +6,7 @@
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
 const DOSE = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const WEEKDAY = new Intl.DateTimeFormat('es-AR', { weekday: 'long' });
+const WEEKDAY_SHORT = new Intl.DateTimeFormat('es-AR', { weekday: 'short' });
 
 const VPD = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -82,6 +83,16 @@ export function daysSince(date, now) {
     return Math.round((today - then) / 86400000);
 }
 
+/** "hoy", "ayer", "mié 30": the left column of the history list. */
+export function compactDate(date, now) {
+    const days = daysSince(date, now);
+    if (days === 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    const [y, m, d] = date.split('-').map(Number);
+    const day = new Date(y, m - 1, d);
+    return `${WEEKDAY_SHORT.format(day).replace('.', '')} ${d}`;
+}
+
 export function dayWord(date, now) {
     const days = daysSince(date, now);
     if (days <= 0) return 'hoy';
@@ -138,3 +149,49 @@ export function itemsFor(what, today) {
         on_plan: true,
     }));
 }
+
+// ---------------------------------------------------------------------------
+// Projected waterings
+// ---------------------------------------------------------------------------
+
+function parseDate(date) {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(y, m - 1, d);
+}
+
+/** "Hoy, martes 5", "Mañana, miércoles 6", "Ayer, lunes 4", "Viernes 8". */
+export function shortDate(date, now) {
+    const day = parseDate(date);
+    const label = `${WEEKDAY.format(day)} ${day.getDate()}`;
+    const delta = -daysSince(date, now);
+    if (delta === 0) return `Hoy, ${label}`;
+    if (delta === 1) return `Mañana, ${label}`;
+    if (delta === -1) return `Ayer, ${label}`;
+    return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+const WATER_ONLY_WHY = { seedling: 'plántula', flush: 'lavado' };
+
+/** "10 L · semana 2 de floración · 6 productos", or the water-only reason. */
+export function entrySummary(entry, stageNames = {}) {
+    const stage = stageNames[entry.stage] || entry.stage || '';
+    const week = entry.week ? `semana ${entry.week}${stage ? ` de ${stage.toLowerCase()}` : ''}` : stage;
+    const n = (entry.items || []).length;
+    const what = entry.water_only
+        ? `sólo agua (${WATER_ONLY_WHY[entry.water_only] || entry.water_only})`
+        : n ? `${n} ${n === 1 ? 'producto' : 'productos'}` : 'sólo agua';
+    return [`${fmt(entry.litres)} L`, week, what].filter(Boolean).join(' · ');
+}
+
+/** The body POST /api/irrigations takes, for a projected watering confirmed as is. */
+export function confirmBody(entry) {
+    return {
+        litres: entry.litres,
+        date: entry.date,
+        items: itemsFor('plan', entry),
+        notes: '',
+    };
+}
+
+/** Weekdays 0-6 (Monday first), as the schedule chips label them. */
+export const WEEKDAY_CHIPS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
