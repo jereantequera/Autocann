@@ -114,6 +114,15 @@ def append_log_lines(stored, new: List[Dict], cap: int = LOG_MAX_LINES) -> List[
     return (existing + new)[-cap:]
 
 
+def _failing_hint(failing: List[Dict]) -> str:
+    """Where to look, which depends on how the failing sensor is wired."""
+    if all(s.get("kind") == "sht3x" for s in failing):
+        return ("Un SHT3x que no contesta suele ser el cable I2C: demasiado largo, "
+                "SDA/SCL sin trenzar con GND o pegados a los de 220 V, o la "
+                "dirección (0x44/0x45) mal puesta en el firmware.")
+    return "Suele ser el cableado del DHT22 o alimentación de 5 V donde van 3V3."
+
+
 def node_verdict(status: Optional[Dict], now: int) -> Dict:
     """
     What a node's own report says about itself.
@@ -148,9 +157,7 @@ def node_verdict(status: Optional[Dict], now: int) -> Dict:
             "state": "degraded",
             "level": "warn",
             "label": "Con lecturas fallidas",
-            "detail": f"El nodo responde, pero no logra leer: {names}. "
-                      "Suele ser el cableado del DHT22 o alimentación de 5 V donde "
-                      "van 3V3.",
+            "detail": f"El nodo responde, pero no logra leer: {names}. {_failing_hint(failing)}",
         }
 
     return {

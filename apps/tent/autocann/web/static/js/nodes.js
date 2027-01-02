@@ -64,13 +64,23 @@ function readRate(sensor) {
 // Render
 // ===============================
 
+/** "GPIO 32" for a DHT22, "SHT3x · I2C 0x44" for the I2C sensor. */
+export function sensorWiring(sensor) {
+    if (sensor.kind === 'sht3x') {
+        const addr = Number.isFinite(Number(sensor.addr)) && sensor.addr !== null
+            ? `0x${Number(sensor.addr).toString(16).toUpperCase()}` : '--';
+        return `SHT3x · I2C ${addr}`;
+    }
+    return `GPIO ${sensor.pin ?? '--'}`;
+}
+
 function nodeSensorHtml(sensor) {
     const rate = readRate(sensor);
     const posts = Number(sensor.posts_failed) || 0;
     return `
         <div class="node-sensor${rate.bad ? ' is-bad' : ''}">
             <span class="node-sensor-id">${escapeHtml(String(sensor.id || '?').toUpperCase())}</span>
-            <span class="node-sensor-pin">GPIO ${escapeHtml(String(sensor.pin ?? '--'))}</span>
+            <span class="node-sensor-pin">${escapeHtml(sensorWiring(sensor))}</span>
             <span class="node-sensor-rate">${escapeHtml(rate.text)}</span>
             ${posts ? `<span class="node-sensor-posts">${posts} ${posts === 1 ? 'POST fallido' : 'POST fallidos'}</span>` : ''}
         </div>`;

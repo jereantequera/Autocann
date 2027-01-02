@@ -47,3 +47,12 @@ test('a sensor id is labelled for a person: a letter says which sensor it is', (
     assert.equal(sensorLabel('a'), 'Sensor A');
     assert.equal(sensorLabel('dht22_outdoor'), 'dht22_outdoor');
 });
+
+import { sensorWiring } from '../../autocann/web/static/js/nodes.js';
+
+test('a DHT22 is shown by its GPIO and an SHT3x by its I2C address', () => {
+    assert.equal(sensorWiring({ pin: 32 }), 'GPIO 32');
+    assert.equal(sensorWiring({ kind: 'dht22', pin: 33 }), 'GPIO 33');
+    assert.equal(sensorWiring({ kind: 'sht3x', pin: 21, addr: 68 }), 'SHT3x · I2C 0x44');
+    assert.equal(sensorWiring({ kind: 'sht3x', addr: null }), 'SHT3x · I2C --');
+});
