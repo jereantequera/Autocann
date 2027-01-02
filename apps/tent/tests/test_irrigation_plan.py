@@ -14,7 +14,7 @@ from autocann.control.irrigation_plan import (
     vpd_hours,
 )
 
-TUE_FRI = {"weekdays": [1, 4], "litres": 10.0}
+TUE_FRI = {"weekdays": [1, 4], "litres": 10.0, "hour": 23}
 # Tuesday 5 January 2027.
 TUESDAY = date(2027, 1, 5)
 FEED = [
@@ -26,7 +26,8 @@ GROW = {"id": 3, "stage": "flowering", "day_in_stage": 6}
 
 
 def _day_start(d: date) -> int:
-    return int(datetime.combine(d, time(9)).timestamp())
+    """The watering hour, 23:00, as the route builds it from the schedule."""
+    return int(datetime.combine(d, time(23)).timestamp())
 
 
 # ---------------------------------------------------------------------------
@@ -34,12 +35,15 @@ def _day_start(d: date) -> int:
 # ---------------------------------------------------------------------------
 
 def test_a_schedule_is_validated_and_described():
-    assert clean_schedule({"weekdays": [4, 1, 1, 9], "litres": "10"}) == TUE_FRI
+    assert clean_schedule({"weekdays": [4, 1, 1, 9], "litres": "10", "hour": 23}) == TUE_FRI
+    assert clean_schedule({"weekdays": [1], "litres": 10})["hour"] == 21  # stored before the hour existed
+    assert clean_schedule({"weekdays": [1], "litres": 10, "hour": 24}) is None
     assert clean_schedule({"weekdays": [], "litres": 10}) is None
     assert clean_schedule({"weekdays": [1], "litres": 0}) is None
     assert clean_schedule(None) is None
-    assert describe_schedule(TUE_FRI) == "Martes y viernes, 10 L"
-    assert describe_schedule({"weekdays": [0, 2, 4], "litres": 2.5}) == "Lunes, miércoles y viernes, 2,5 L"
+    assert describe_schedule(TUE_FRI) == "Martes y viernes a las 23, 10 L"
+    assert describe_schedule({"weekdays": [0, 2, 4], "litres": 2.5, "hour": 8}) == \
+        "Lunes, miércoles y viernes a las 8, 2,5 L"
 
 
 def test_the_next_dates_include_today_when_it_is_a_watering_day():
@@ -139,6 +143,20 @@ def test_a_much_drier_stretch_suggests_watering_earlier():
     assert "2,20" in note["text"]
 
 
+def test_a_watering_logged_the_next_morning_dries_from_the_night_before():
+    # Watered Tuesday at 23, written down Wednesday at 10. At Wednesday 20 that
+    # is 21 h of drying; counted from when it was written down it would be 10,
+    # under the 12 h the advice waits for, and it would say nothing.
+    wed = TUESDAY + timedelta(days=1)
+    now = int(datetime.combine(wed, time(20)).timestamp())
+    since = _day_start(TUESDAY)
+    samples = _samples(now - 14 * 86400, now, lambda t: 2.2 if t >= since else 1.0)
+    logged_late = {"date": TUESDAY.isoformat(),
+                   "timestamp": int(datetime.combine(wed, time(10)).timestamp())}
+    entries = plan(TUE_FRI, wed, GROW, FEED, EXPECTED, [TUESDAY.isoformat()])
+    assert advice(samples, logged_late, entries, now, wed, _day_start)["kind"] == "earlier"
+
+
 def test_a_very_humid_stretch_suggests_skipping_todays():
     fri = date(2027, 1, 8)
     since = _day_start(TUESDAY)
@@ -170,8 +188,8 @@ def test_the_schedule_round_trips_through_the_api(client):
     bad = client.put("/api/irrigation-schedule", json={"weekdays": [], "litres": 10})
     assert bad.status_code == 400
 
-    saved = client.put("/api/irrigation-schedule", json={"weekdays": [1, 4], "litres": 10})
-    assert saved.get_json()["label"] == "Martes y viernes, 10 L"
+    saved = client.put("/api/irrigation-schedule", json={"weekdays": [1, 4], "litres": 10, "hour": 23})
+    assert saved.get_json()["label"] == "Martes y viernes a las 23, 10 L"
     assert client.get("/api/irrigation-schedule").get_json()["schedule"] == TUE_FRI
 
 
