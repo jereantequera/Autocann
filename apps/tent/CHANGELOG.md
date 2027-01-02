@@ -1,5 +1,13 @@
 # Changelog
 
+## La hora del riego
+
+El aviso de `/m` asumía que se riega a las 9 de la mañana; en esta carpa se
+riega a las 23. El horario de riego guarda ahora la hora (`hour`, 0–23; sin ella
+vale 21), se elige en "Cambiar" y el aviso proyecta cuánto secó el aire hasta
+esa hora. Un riego anotado a la mañana siguiente para la noche anterior cuenta
+el secado desde la noche anterior, no desde que se lo anotó.
+
 ## Los próximos riegos, ya armados, en `/m`
 
 Los riegos son en días fijos, así que la vista los arma antes: día, litros y

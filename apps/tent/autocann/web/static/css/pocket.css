@@ -140,6 +140,7 @@ body.pk {
 }
 #pk-weekdays { flex-wrap: nowrap; gap: 6px; }
 #pk-weekdays .pk-chip { flex: 1 1 0; min-width: 0; }
+select.pk-input { font-family: var(--font-sans); appearance: auto; }
 .pk-chip--day span { display: block; min-width: 0; text-align: center; padding: 10px 0; }
 .pk-schedule { border-top: 1px solid var(--hairline-faint); margin-top: 6px; padding-top: 4px; }
 

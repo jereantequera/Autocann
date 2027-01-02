@@ -30,6 +30,10 @@ from autocann.control.feeding import (
 #: Monday is 0, as in `date.weekday()`.
 WEEKDAY_NAMES = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
+#: The hour a watering happens when the schedule does not say. Only used to
+#: project how much the air will have dried the pots by then.
+DEFAULT_HOUR = 21
+
 #: How far ahead the plan looks, in waterings.
 DEFAULT_COUNT = 4
 
@@ -63,7 +67,10 @@ def clean_schedule(raw) -> Optional[Dict]:
         return None
     if not 0 < litres <= 200:
         return None
-    return {"weekdays": weekdays, "litres": round(litres, 1)}
+    hour = raw.get("hour", DEFAULT_HOUR)
+    if not isinstance(hour, (int, float)) or not 0 <= int(hour) <= 23:
+        return None
+    return {"weekdays": weekdays, "litres": round(litres, 1), "hour": int(hour)}
 
 
 def next_dates(weekdays: Sequence[int], today: date, count: int = DEFAULT_COUNT) -> List[date]:
@@ -97,7 +104,7 @@ def describe_schedule(schedule: Dict) -> str:
     names = [WEEKDAY_NAMES[d] for d in schedule["weekdays"]]
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " y " + names[-1]
     litres = f"{schedule['litres']:g}".replace(".", ",")
-    return f"{joined[0].upper()}{joined[1:]}, {litres} L"
+    return f"{joined[0].upper()}{joined[1:]} a las {schedule['hour']}, {litres} L"
 
 
 def project_watering(day: date, today: date, grow: Optional[Dict], feed_plan: Sequence[Dict],
@@ -187,8 +194,9 @@ def advice(samples: Sequence[Dict], last_watering: Optional[Dict], entries: Sequ
     A quiet note when the next watering looks early or late, or None.
 
     `last_watering` is the latest logged one (`date`, `timestamp`).
-    `day_start_ts(d)` turns a date into the epoch of its morning, so the
-    projection reaches the time the watering would actually happen.
+    `day_start_ts(d)` turns a date into the epoch of the schedule's watering
+    hour that day, so the projection reaches the time the watering would
+    actually happen.
     """
     if not last_watering:
         return None
@@ -203,7 +211,11 @@ def advice(samples: Sequence[Dict], last_watering: Optional[Dict], entries: Sequ
         return None
     usual_rate = base_total / base_hours  # kPa per hour of measured air
 
-    since = int(last_watering["timestamp"])
+    # A watering logged the next morning for the night before still dried from
+    # the night before: take the earlier of when it was written down and the
+    # watering hour of the day it was logged for.
+    since = min(int(last_watering["timestamp"]),
+                day_start_ts(date.fromisoformat(last_watering["date"])))
     dried, dried_hours = vpd_hours(samples, since, now_ts)
     if dried_hours < 12:
         return None

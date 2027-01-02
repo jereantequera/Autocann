@@ -38,15 +38,13 @@ bp = Blueprint("irrigation_plan", __name__)
 
 SCHEDULE_KEY = "irrigation_schedule"
 
-#: The hour a watering is assumed to happen, for projecting how much the air
-#: will have dried the pots by then.
-WATERING_HOUR = 9
-
-
-def _day_start(day: date) -> int:
-    # pytz zones go through localize(): handing one to combine() as tzinfo
-    # picks the zone's first historical offset (LMT), minutes off.
-    return int(ARGENTINA_TZ.localize(datetime.combine(day, time(WATERING_HOUR))).timestamp())
+def _watering_time(hour: int):
+    """A function from a date to the epoch of that day's watering hour."""
+    def at(day: date) -> int:
+        # pytz zones go through localize(): handing one to combine() as tzinfo
+        # picks the zone's first historical offset (LMT), minutes off.
+        return int(ARGENTINA_TZ.localize(datetime.combine(day, time(hour))).timestamp())
+    return at
 
 
 @bp.route("/api/irrigation-schedule", methods=["GET"])
@@ -61,7 +59,7 @@ def put_schedule():
     schedule = clean_schedule(request.get_json(silent=True))
     if not schedule:
         return error_response(
-            "Se espera {'weekdays': [0-6, ...], 'litres': >0} (0 es lunes)",
+            "Se espera {'weekdays': [0-6, ...], 'litres': >0, 'hour': 0-23} (0 es lunes)",
             "invalid_schedule", 400)
     if not set_setting(SCHEDULE_KEY, schedule):
         return error_response("No se pudo guardar", "save_failed", 500)
@@ -89,7 +87,8 @@ def get_plan():
 
     now_ts = int(now.timestamp())
     samples = get_sensor_data_range(now_ts - BASELINE_DAYS * 86400, now_ts, grow_id=ALL_GROWS)
-    note = advice(samples, logged[0] if logged else None, entries, now_ts, today, _day_start)
+    note = advice(samples, logged[0] if logged else None, entries, now_ts, today,
+                  _watering_time(schedule["hour"]))
 
     return jsonify({
         "schedule": schedule,

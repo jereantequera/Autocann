@@ -141,6 +141,11 @@ function openEditor() {
         return chip;
     }));
     $('pk-schedule-litres').value = String(schedule?.litres ?? 10);
+    const hour = $('pk-schedule-hour');
+    if (!hour.options.length) {
+        for (let h = 0; h < 24; h++) hour.add(new Option(`${String(h).padStart(2, '0')}:00`, String(h)));
+    }
+    hour.value = String(schedule?.hour ?? 21);
     $('pk-schedule-error').hidden = true;
     box.hidden = false;
 }
@@ -153,6 +158,7 @@ export function setupPlan({ saved }) {
     $('pk-schedule-save').addEventListener('click', async () => {
         const weekdays = [...document.querySelectorAll('#pk-weekdays input:checked')].map(i => Number(i.value));
         const litres = Number($('pk-schedule-litres').value.replace(',', '.'));
+        const hour = Number($('pk-schedule-hour').value);
         const error = $('pk-schedule-error');
         if (!weekdays.length || !(litres > 0)) {
             error.textContent = 'Elegí al menos un día y cuántos litros.';
@@ -162,7 +168,7 @@ export function setupPlan({ saved }) {
         const response = await fetch('/api/irrigation-schedule', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ weekdays, litres }),
+            body: JSON.stringify({ weekdays, litres, hour }),
         });
         if (!response.ok) {
             error.textContent = 'No se pudo guardar.';
