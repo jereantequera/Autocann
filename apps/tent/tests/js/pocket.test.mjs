@@ -57,3 +57,23 @@ test('plan line, dose line and the items stored', () => {
     assert.deepEqual(itemsFor('water', today), []);
     assert.deepEqual(itemsFor('plan', { ...today, water_only: 'flush' }), []);
 });
+
+import { confirmBody, entrySummary, shortDate } from '../../autocann/web/static/js/pocket-format.js';
+
+test('projected waterings are named by their day', () => {
+    assert.equal(shortDate('2027-01-10', NOW), 'Hoy, domingo 10');
+    assert.equal(shortDate('2027-01-11', NOW), 'Mañana, lunes 11');
+    assert.equal(shortDate('2027-01-09', NOW), 'Ayer, sábado 9');
+    assert.equal(shortDate('2027-01-15', NOW), 'Viernes 15');
+});
+
+test('a projected watering is summarised and confirmed as planned', () => {
+    const entry = { date: '2027-01-12', litres: 10, stage: 'flowering', week: 2, water_only: null,
+        items: [{ product_id: 1, name: 'Grow', unit: 'ml/L', dose: 4, total: 40 }] };
+    assert.equal(entrySummary(entry, { flowering: 'Floración' }), '10 L · semana 2 de floración · 1 producto');
+    assert.equal(entrySummary({ ...entry, items: [], water_only: 'flush' }), '10 L · semana 2 de flowering · sólo agua (lavado)');
+    assert.deepEqual(confirmBody(entry), {
+        litres: 10, date: '2027-01-12', notes: '',
+        items: [{ product_id: 1, name: 'Grow', unit: 'ml/L', dose: 4, on_plan: true }],
+    });
+});

@@ -5,10 +5,11 @@
  */
 
 import {
-    ageNote, doing, fmt, fmtVpd, lastWatering, planLine, verdict, wateringSummary, dayWord,
+    ageNote, compactDate, doing, fmt, fmtVpd, lastWatering, planLine, verdict, wateringSummary,
 } from './pocket-format.js';
 import { sparkline } from './pocket-spark.js';
 import { setupWatering } from './pocket-water.js';
+import { renderPlan, setStageNames, setupPlan } from './pocket-plan.js';
 
 const $ = id => document.getElementById(id);
 const REFRESH_MS = 30000;
@@ -76,7 +77,10 @@ async function refreshGrow() {
         quietly(getJSON('/api/grows/active')),
         quietly(getJSON('/api/config')),
     ]);
-    if (config) Object.assign(STAGE_NAMES, config.stage_names || {});
+    if (config) {
+        Object.assign(STAGE_NAMES, config.stage_names || {});
+        setStageNames(STAGE_NAMES);
+    }
     if (!grow || grow.error) {
         setText('pk-grow', 'Sin cultivo activo');
         return;
@@ -86,21 +90,24 @@ async function refreshGrow() {
 }
 
 async function refreshWater() {
-    const [today, list] = await Promise.all([
+    const [today, list, projected] = await Promise.all([
         quietly(getJSON('/api/feeding/today')),
         quietly(getJSON('/api/irrigations?limit=5')),
+        quietly(getJSON('/api/irrigation-plan')),
     ]);
+    renderPlan(projected);
     feedingToday = today && !today.error ? today : null;
     const now = new Date();
     const irrigations = list?.irrigations || [];
     setText('pk-last', list ? lastWatering(irrigations, now) : 'No se pudo leer el registro de riegos.');
-    setText('pk-plan', planLine(feedingToday));
+    // With a schedule the projected cards already say what the plan asks for.
+    setText('pk-plan', projected?.schedule ? '' : planLine(feedingToday));
 
     const ol = $('pk-history');
     ol.replaceChildren(...irrigations.slice(0, 5).map(irrigation => {
         const li = document.createElement('li');
         const when = document.createElement('span');
-        when.textContent = dayWord(irrigation.date, now);
+        when.textContent = compactDate(irrigation.date, now);
         const what = document.createElement('span');
         what.textContent = wateringSummary(irrigation);
         li.append(when, what);
@@ -121,13 +128,16 @@ async function refreshDay() {
 
 async function refreshAll() {
     await refreshNow();
-    await Promise.all([refreshGrow(), refreshWater(), refreshDay()]);
+    // The grow first: the plan's cards name the stage, and the names come with it.
+    await refreshGrow();
+    await Promise.all([refreshWater(), refreshDay()]);
 }
 
 setupWatering({
     getToday: () => feedingToday,
     saved: () => { refreshWater(); },
 });
+setupPlan({ saved: () => { refreshWater(); } });
 
 refreshAll();
 setInterval(() => { if (!document.hidden) refreshNow(); }, REFRESH_MS);

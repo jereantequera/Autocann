@@ -64,7 +64,7 @@ body.pk {
 .pk-age:empty { display: none; }
 
 .pk-last { margin: 0; font-size: 1.05rem; }
-.pk-plan:empty { display: none; }
+.pk-plan:empty, .pk-last:empty { display: none; }
 .pk-plan { margin: 4px 0 12px; color: var(--fg-muted); font-size: .9rem; }
 
 .pk-btn {
@@ -94,7 +94,7 @@ body.pk {
     border-top: 1px solid var(--hairline-faint);
     font-size: .9rem;
 }
-.pk-history li span:first-child { color: var(--fg-muted); white-space: nowrap; }
+.pk-history li span:first-child { color: var(--fg-muted); white-space: nowrap; min-width: 4.5em; }
 .pk-history li span:last-child { text-align: right; }
 
 .pk-spark { margin-top: 8px; }
@@ -107,6 +107,72 @@ body.pk {
     margin-bottom: 2px;
 }
 .pk-spark__band { fill: var(--state-ok); opacity: .14; }
+
+/* Próximos riegos */
+.pk-card__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pk-textbtn {
+    background: none;
+    border: 0;
+    color: var(--fg-secondary);
+    font: 500 .9rem var(--font-sans);
+    text-decoration: underline;
+    min-height: 44px;
+    padding: 0 4px;
+    cursor: pointer;
+}
+.pk-btn--ghost {
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--border-control);
+}
+.pk-btn--small { width: auto; padding: 10px 14px; font-size: .95rem; min-height: 44px; }
+.pk-field__label { display: block; font-size: .85rem; color: var(--fg-muted); margin: 10px 0 6px; }
+.pk-input {
+    width: 100%;
+    background: var(--surface-sunken);
+    color: var(--fg);
+    border: 1px solid var(--border-control);
+    border-radius: 12px;
+    font: 1.1rem var(--font-mono);
+    padding: 10px;
+    min-height: 48px;
+    margin-bottom: 10px;
+}
+#pk-weekdays { flex-wrap: nowrap; gap: 6px; }
+#pk-weekdays .pk-chip { flex: 1 1 0; min-width: 0; }
+.pk-chip--day span { display: block; min-width: 0; text-align: center; padding: 10px 0; }
+.pk-schedule { border-top: 1px solid var(--hairline-faint); margin-top: 6px; padding-top: 4px; }
+
+.pk-advice {
+    margin: 10px 0 4px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--data-water);
+    background: var(--surface-sunken);
+    border-radius: 0 10px 10px 0;
+    color: var(--fg-secondary);
+    font-size: .9rem;
+}
+.pk-advice[hidden] { display: none; }
+
+.pk-entries { list-style: none; margin: 10px 0 14px; padding: 0; }
+.pk-entry { border-top: 1px solid var(--hairline-faint); padding: 10px 0; }
+.pk-entry:first-child { border-top: 0; }
+.pk-entry__head { display: flex; justify-content: space-between; gap: 8px; }
+.pk-entry__day { font-weight: 600; }
+.pk-entry--upcoming .pk-entry__day { font-weight: 500; color: var(--fg-secondary); }
+.pk-entry__done { color: var(--state-ok); font-size: .9rem; }
+.pk-entry__sum { margin: 2px 0 0; color: var(--fg-muted); font-size: .9rem; }
+.pk-entry__ask { margin: 6px 0 0; }
+.pk-entry__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pk-entry__more summary { cursor: pointer; color: var(--fg-secondary); font-size: .88rem; padding: 6px 0; }
+.pk-entry--due, .pk-entry--missed {
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+}
+.pk-entry--due + .pk-entry, .pk-entry--missed + .pk-entry { border-top: 0; }
 
 /* The sheet: a dialog pinned to the bottom, like a native one. */
 .pk-sheet {

@@ -1,5 +1,24 @@
 # Changelog
 
+## Los próximos riegos, ya armados, en `/m`
+
+Los riegos son en días fijos, así que la vista los arma antes: día, litros y
+dosis, para sólo confirmarlos.
+
+- **Días de riego** (`GET/PUT /api/irrigation-schedule`): qué días de la semana
+  y cuántos litros por riego. Se cargan desde `/m` ("Cambiar").
+- **Próximos riegos** (`GET /api/irrigation-plan`): los cuatro siguientes, cada
+  uno con la semana del plan en la que cae y las dosis escaladas a los litros.
+  El de hoy se confirma con un toque ("Confirmar riego") o se abre la hoja con
+  esos valores ("Cambiar algo"). Si pasó un día de riego sin nada anotado,
+  pregunta si se hizo; "No regué" lo saca.
+- **Un aviso tranquilo, no una alerta**, cuando conviene adelantar o saltear:
+  compara cuánto secó el aire desde el último riego (∫VPD, kPa·h) contra lo
+  habitual de las últimas dos semanas. Habla sólo si la diferencia es grande
+  (35 % más seco que de costumbre para el próximo riego, o 35 % más húmedo el
+  día del riego), no manda nada a ningún lado y siempre termina en "tocá el
+  sustrato": no sabe cómo está la maceta, sólo cómo estuvo el aire.
+
 ## El nodo de sensores lee SHT30 / SHT31
 
 Para el sensor nuevo. El firmware `2027.01.01` de `sensor_node` acepta, por
