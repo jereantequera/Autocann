@@ -1,5 +1,16 @@
 # Changelog
 
+## Afuera de la carpa, en `/m`
+
+- **Una tarjeta "Afuera de la carpa"** con la humedad y la temperatura de la
+  pieza (el DHT22 de la Raspberry) y cuánto difiere adentro.
+- **Una frase que compara en g/m³**, no en %: si el aire de afuera tiene menos
+  agua, sacar aire de la carpa baja la humedad; si tiene más, ventilar la sube.
+  La humedad relativa no sirve para comparar dos aires a distinta temperatura.
+- **Las curvas de 24 h** suman afuera como una línea punteada gris.
+- `/m` sale con `Cache-Control: no-cache`: el teléfono mostraba la página del
+  deploy anterior hasta que se le vencía la caché.
+
 ## La hora del riego
 
 El aviso de `/m` asumía que se riega a las 9 de la mañana; en esta carpa se

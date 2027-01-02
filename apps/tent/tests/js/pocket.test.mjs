@@ -77,3 +77,27 @@ test('a projected watering is summarised and confirmed as planned', () => {
         items: [{ product_id: 1, name: 'Grow', unit: 'ml/L', dose: 4, on_plan: true }],
     });
 });
+
+import { absoluteHumidity, outsideNote, signedDiff } from '../../autocann/web/static/js/pocket-format.js';
+
+test('absolute humidity matches the textbook value', () => {
+    // 25 °C at 50 % holds about 11.5 g/m³.
+    assert.ok(Math.abs(absoluteHumidity(25, 50) - 11.5) < 0.1);
+});
+
+test('the inside is compared with the outside, signed from the inside', () => {
+    assert.equal(signedDiff(66, 54.2, ' pts'), 'adentro +11,8 pts');
+    assert.equal(signedDiff(25.7, 25.8, ' °C'), 'adentro −0,1 °C');
+    assert.equal(signedDiff(25, 25, ' °C'), 'igual que adentro');
+    assert.equal(signedDiff(25, null, ' °C'), '');
+});
+
+test('the note says whether room air can dry the tent', () => {
+    const drier = outsideNote({ temperature: 25.7, humidity: 66, outside_temperature: 25.8, outside_humidity: 54.2 });
+    assert.match(drier, /^El aire de afuera tiene menos agua \(13,1 contra 15,8 g\/m³ adentro\): sacar aire/);
+    const wetter = outsideNote({ temperature: 24, humidity: 55, outside_temperature: 27, outside_humidity: 80 });
+    assert.match(wetter, /más agua .*ventilar no baja la humedad/);
+    const tie = outsideNote({ temperature: 25, humidity: 60, outside_temperature: 25, outside_humidity: 62 });
+    assert.match(tie, /casi la misma agua/);
+    assert.equal(outsideNote({ temperature: 25, humidity: 60 }), 'Sin datos del sensor de afuera.');
+});

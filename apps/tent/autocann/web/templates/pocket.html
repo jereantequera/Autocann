@@ -34,10 +34,24 @@
         <p class="pk-doing" id="pk-doing"></p>
         <div class="pk-nums">
             <div class="pk-num"><span class="pk-num__label">Humedad</span><b id="pk-rh">--</b><small id="pk-rh-band">&nbsp;</small></div>
-            <div class="pk-num"><span class="pk-num__label">Temperatura</span><b id="pk-t">--</b><small id="pk-t-out">&nbsp;</small></div>
+            <div class="pk-num"><span class="pk-num__label">Temperatura</span><b id="pk-t">--</b><small id="pk-t-out"></small></div>
             <div class="pk-num"><span class="pk-num__label">VPD hoja</span><b id="pk-vpd">--</b><small id="pk-vpd-band">&nbsp;</small></div>
         </div>
         <p class="pk-age" id="pk-age"></p>
+    </section>
+
+    <!--
+         Afuera: the room the tent draws its air from. Said next to the inside
+         numbers because what the extractor can do depends on it: it only
+         lowers the humidity if the air outside holds less water.
+    -->
+    <section class="pk-card pk-out" aria-labelledby="pk-out-title">
+        <h2 class="pk-h2" id="pk-out-title">Afuera de la carpa</h2>
+        <div class="pk-nums pk-nums--two">
+            <div class="pk-num"><span class="pk-num__label">Humedad</span><b id="pk-out-rh">--</b><small id="pk-out-rh-diff"></small></div>
+            <div class="pk-num"><span class="pk-num__label">Temperatura</span><b id="pk-out-t">--</b><small id="pk-out-t-diff"></small></div>
+        </div>
+        <p class="pk-doing pk-out__note" id="pk-out-note"></p>
     </section>
 
     <!--

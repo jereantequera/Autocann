@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import mimetypes
 
-from flask import Blueprint, render_template
+from flask import Blueprint, make_response, render_template
 
 from autocann.store.seeds import BUILTIN_TENT_ID
 from autocann.store.tents import get_tent
@@ -31,4 +31,9 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 def pocket():
     """Serve the phone view. Everything on it is read from the JSON API."""
     tent = get_tent(BUILTIN_TENT_ID)
-    return render_template("pocket.html", tent_name=tent["name"] if tent else "Carpa")
+    response = make_response(render_template("pocket.html", tent_name=tent["name"] if tent else "Carpa"))
+    # The assets carry ?v= and bust themselves; the page that names them does
+    # not. Without this a phone kept showing last deploy's page, pointing at
+    # last deploy's scripts, until the cache happened to expire.
+    response.headers["Cache-Control"] = "no-cache"
+    return response
